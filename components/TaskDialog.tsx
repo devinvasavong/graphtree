@@ -30,6 +30,7 @@ type Props = {
   onUpdate: Update;
   onStage: (id: string, stage: Stage) => void;
   onRename: (id: string, name: string) => void;
+  onGroup: (id: string, name: string) => void;
   onLink: (source: string, target: string) => void;
   onUnlink: (source: string, target: string) => void;
   onDelete: (id: string) => void;
@@ -56,6 +57,8 @@ export function TaskDialog(props: Props) {
 
   const labels = new Map(graph.tasks.map((t) => [t.id, t.label]));
   const state = status.get(id)!;
+  const own = graph.tasks.find((t) => t.id === id)?.group;
+  const group = graph.groups.find((g) => g.id === own)?.label ?? "";
   const set = (change: Partial<Details>) => onUpdate(id, (current) => ({ ...current, ...change }));
   const dismiss = () => dialog.current!.close();
   const blockedBy = graph.links.filter((l) => l.target === id).map((l) => l.source);
@@ -270,6 +273,11 @@ export function TaskDialog(props: Props) {
                   ))}
                 </select>
               </label>
+              <GroupField
+                value={group}
+                options={graph.groups.map((g) => g.label)}
+                onSave={(name) => props.onGroup(id, name)}
+              />
               {field("assignee", "Assignee", { placeholder: "Unassigned" })}
               {field("reporter", "Reporter", { placeholder: "None" })}
               <label>
@@ -291,6 +299,51 @@ export function TaskDialog(props: Props) {
       </div>
       <Toaster toasts={props.toasts} onDismiss={props.onDismiss} />
     </dialog>
+  );
+}
+
+/** Saved on Enter or on leaving the field, so a half-typed name never becomes a group. */
+function GroupField({ value, options, onSave }: { value: string; options: string[]; onSave: (name: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  // Follow changes made elsewhere (Undo, the text panel) without remounting, which would drop focus.
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setDraft(value);
+  }
+  const pending = useRef({ draft, save: onSave });
+  useEffect(() => {
+    pending.current = { draft, save: onSave };
+  });
+  const save = () => {
+    if (pending.current.draft.trim() !== value) pending.current.save(pending.current.draft.trim());
+  };
+  // Closing the task mid-edit keeps what was typed.
+  const flush = useRef(save);
+  useEffect(() => {
+    flush.current = save;
+  });
+  useEffect(() => () => flush.current(), []);
+
+  return (
+    <label>
+      <span>Group</span>
+      <input
+        name="group"
+        list="group-names"
+        autoComplete="off"
+        placeholder="None, e.g. Backend"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => e.key === "Enter" && save()}
+      />
+      <datalist id="group-names">
+        {options.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+    </label>
   );
 }
 

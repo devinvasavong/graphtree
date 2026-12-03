@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addLink, addTask, linkProblem, nextId, removeLink, removeTask, renameTask } from "./edit.ts";
+import { addLink, addTask, linkProblem, nextId, removeLink, removeTask, renameTask, setGroup } from "./edit.ts";
 import { parseMermaid } from "./mermaid.ts";
 
 const TEXT = `flowchart LR
@@ -76,4 +76,44 @@ test("unlinking and deleting leave no repeated lone ids behind", () => {
   assert.deepEqual(shape(only).tasks, ["a:a", "b:b", "c:c"]);
   assert.doesNotMatch(only, /^\s*[ab]$/m);
   assert.deepEqual(shape(removeLink("flowchart LR\n    x --> y\n", "x", "y")).tasks, ["x:x", "y:y"]);
+});
+
+const groups = (text: string) => {
+  const g = parseMermaid(text);
+  assert.deepEqual(g.errors, []);
+  const name = new Map(g.groups.map((x) => [x.id, x.label]));
+  return Object.fromEntries(g.tasks.flatMap((t) => (t.group ? [[t.id, name.get(t.group)]] : [])));
+};
+
+const GROUPED = `flowchart LR
+    subgraph web["Front end"]
+        a[Alpha] --> b[Beta]
+    end
+    subgraph Backend
+        c
+    end
+    b --> c --> d
+`;
+
+test("reading groups", () => {
+  assert.deepEqual(groups(GROUPED), { a: "Front end", b: "Front end", c: "Backend" });
+});
+
+test("moving a task between groups keeps tasks and links", () => {
+  for (const [id, name] of [["a", "Backend"], ["b", ""], ["c", "front end"], ["d", "QA"]]) {
+    const next = setGroup(GROUPED, id, name);
+    const expected: Record<string, string | undefined> = { ...groups(GROUPED), [id]: name === "front end" ? "Front end" : name };
+    if (!name) delete expected[id];
+    assert.deepEqual(groups(next), expected, next);
+    assert.deepEqual(shape(next), shape(GROUPED), next);
+  }
+});
+
+test("an emptied group disappears from the text", () => {
+  assert.doesNotMatch(setGroup(GROUPED, "c", ""), /Backend/);
+});
+
+test("graph edits keep the other tasks in their group", () => {
+  assert.deepEqual(groups(removeLink(GROUPED, "a", "b")), groups(GROUPED));
+  assert.deepEqual(groups(removeTask(GROUPED, "a")), { b: "Front end", c: "Backend" });
 });

@@ -1,13 +1,17 @@
 // Parser for the subset of Mermaid flowchart syntax that describes a task graph.
 
 export type Direction = "TB" | "BT" | "LR" | "RL";
-export type Task = { id: string; label: string };
+export type Task = { id: string; label: string; group?: string };
+/** A Mermaid subgraph, such as "Frontend". */
+export type Group = { id: string; label: string };
 export type Link = { source: string; target: string; label?: string };
 export type ParseError = { line: number; message: string };
 export type ParsedGraph = {
   direction: Direction;
   tasks: Task[];
   links: Link[];
+  /** Only groups that hold at least one task. */
+  groups: Group[];
   done: Set<string>;
   /** In progress. */
   active: Set<string>;
@@ -43,6 +47,19 @@ const TEXT_ARROW = /^(?:--(?![->])\s*(.+?)\s*--+[->]|==(?![=>])\s*(.+?)\s*==+[=>
 const ARROW = /^(?:-\.+->?|--+>|---+|==+>|===+|--+[ox](?=\s))/;
 const IGNORED = /^(?:subgraph|end|classDef|style|linkStyle|click|direction|accTitle|accDescr)(?:\s|$)/;
 const CLASS_LINE = /^class\s+(.+?)\s+([\w-]+)$/;
+
+const SUBGRAPH = /^subgraph(?:\s+(.*))?$/;
+
+/** The id and title of a "subgraph" line: `subgraph web["Front end"]`, or just `subgraph Front end`. */
+export function readSubgraph(statement: string): Group | null {
+  const found = SUBGRAPH.exec(statement);
+  if (!found) return null;
+  const rest = found[1]?.trim() ?? "";
+  const titled = /^([^\s["]+)\s*\[(.*)\]$/.exec(rest);
+  if (titled) return { id: titled[1], label: cleanLabel(titled[2]) || titled[1] };
+  const label = cleanLabel(rest) || "Group";
+  return { id: label, label };
+}
 
 /** Split a line on ";" outside of quotes and brackets, dropping comments. */
 export function splitStatements(line: string): string[] {
@@ -153,12 +170,18 @@ export function parseMermaid(text: string): ParsedGraph {
   const marks: Record<string, Set<string> | undefined> = { done, active };
   const errors: ParseError[] = [];
 
+  const groups = new Map<string, Group>();
+  /** The subgraphs the current line sits inside, outermost first. */
+  const open: string[] = [];
+
   const unsupported = otherDiagram(text);
-  if (unsupported) return { direction, tasks: [], links: [], done, active, errors, unsupported };
+  if (unsupported) return { direction, tasks: [], links: [], groups: [], done, active, errors, unsupported };
 
   const add = (ref: Ref) => {
     const task = tasks.get(ref.id) ?? { id: ref.id, label: ref.id };
     if (ref.label) task.label = ref.label;
+    // The first subgraph that names a task keeps it; a nested one is the innermost.
+    if (open.length) task.group ??= open.at(-1);
     tasks.set(ref.id, task);
     if (ref.mark) marks[ref.mark]?.add(ref.id);
   };
@@ -177,6 +200,16 @@ export function parseMermaid(text: string): ParsedGraph {
         cls[1].split(",").forEach((id) => marks[cls[2]]?.add(id.trim()));
         continue;
       }
+      const subgraph = readSubgraph(statement);
+      if (subgraph) {
+        if (!groups.has(subgraph.id)) groups.set(subgraph.id, subgraph);
+        open.push(subgraph.id);
+        continue;
+      }
+      if (statement === "end") {
+        open.pop();
+        continue;
+      }
       if (IGNORED.test(statement)) continue;
 
       try {
@@ -193,7 +226,16 @@ export function parseMermaid(text: string): ParsedGraph {
   });
 
   for (const set of [done, active]) for (const id of set) if (!tasks.has(id)) set.delete(id);
-  return { direction, tasks: [...tasks.values()], links: [...links.values()], done, active, errors };
+  const used = new Set([...tasks.values()].map((t) => t.group));
+  return {
+    direction,
+    tasks: [...tasks.values()],
+    links: [...links.values()],
+    groups: [...groups.values()].filter((g) => used.has(g.id)),
+    done,
+    active,
+    errors,
+  };
 }
 
 /** Add lines at the end, staying inside a markdown fence if the pasted text had one. */

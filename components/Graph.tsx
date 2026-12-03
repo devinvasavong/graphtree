@@ -30,6 +30,8 @@ type Props = {
   onLink: (source: string, target: string) => void;
   onUnlink: (source: string, target: string) => void;
   onDelete: (id: string) => void;
+  /** A blank name takes the task out of its group. */
+  onGroup: (id: string, name: string) => void;
   /** Change this number to re-frame the graph. */
   frameRequest: number;
 };
@@ -62,7 +64,7 @@ const GRID = 24;
 
 export function Graph(props: Props) {
   const { graph, status, details, visible, positions, frameRequest } = props;
-  const { onMove, onStage, onOpen, onCreate, onLink, onUnlink, onDelete } = props;
+  const { onMove, onStage, onOpen, onCreate, onLink, onUnlink, onDelete, onGroup } = props;
   const surface = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   /** Animate the view only for button presses, never for drags, wheels or keys. */
@@ -85,6 +87,16 @@ export function Graph(props: Props) {
     ]),
   );
   const labels = new Map(graph.tasks.map((t) => [t.id, t.label]));
+  const groupNames = new Map(graph.groups.map((g) => [g.id, g.label]));
+  // Drawn around wherever the members are now, so a box follows a dragged card.
+  const frames = graph.groups.map((g) => {
+    const members = graph.tasks.filter((t) => t.group === g.id).map((t) => boxes.get(t.id)!);
+    const x = Math.min(...members.map((b) => b.x)) - 16;
+    const y = Math.min(...members.map((b) => b.y)) - 40;
+    const width = Math.max(...members.map((b) => b.x + b.width)) + 16 - x;
+    const height = Math.max(...members.map((b) => b.y + b.height)) + 16 - y;
+    return { ...g, x, y, width, height };
+  });
   const names = (ids: string[]) => ids.map((id) => labels.get(id)).join(", ");
   const horizontal = graph.direction === "LR" || graph.direction === "RL";
   const sign = graph.direction === "RL" || graph.direction === "BT" ? -1 : 1;
@@ -291,6 +303,12 @@ export function Graph(props: Props) {
             ? []
             : [{ label: `${NEXT_STAGE[state].label} task`, run: () => onStage(node, NEXT_STAGE[state].stage) }]),
           { label: "Link to another task", run: () => setLinking(node) },
+          ...frames
+            .filter((g) => g.id !== graph.tasks.find((t) => t.id === node)?.group)
+            .map((g) => ({ label: `Move to ${g.label}`, run: () => onGroup(node, g.label) })),
+          ...(graph.tasks.find((t) => t.id === node)?.group
+            ? [{ label: "Remove from group", run: () => onGroup(node, "") }]
+            : []),
           { label: "Delete task", run: () => onDelete(node), danger: true },
         ],
       });
@@ -394,6 +412,14 @@ export function Graph(props: Props) {
             } as React.CSSProperties
           }
         >
+          {/* Decoration only: each card also says which group it is in. */}
+          <div aria-hidden="true">
+            {frames.map((g) => (
+              <div key={g.id} className="group-box" style={{ width: g.width, height: g.height, transform: `translate(${g.x}px, ${g.y}px)` }}>
+                <span>{g.label}</span>
+              </div>
+            ))}
+          </div>
           <svg className="edges" aria-hidden="true">
             {graph.links.map(({ source: from, target: to, label }) => {
               if (from === to) return null;
@@ -448,6 +474,7 @@ export function Graph(props: Props) {
                   </button>
                   <p className="sr-only">
                     {state === "blocked" ? `Blocked by ${names(needs)}` : needs.length > 0 && `Follows ${names(needs)}`}
+                    {task.group && ` In group ${groupNames.get(task.group)}.`}
                     {!visible.has(task.id) && " Doesn’t match the filters."}
                   </p>
                   <Badges id={task.id} details={details[task.id] ?? {}} />

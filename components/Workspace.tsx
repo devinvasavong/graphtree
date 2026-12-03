@@ -16,7 +16,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { initials, matches, newId, NO_FILTERS, PRIORITY_LABEL, TYPE_LABEL, type Details } from "@/lib/details";
-import { addLink, addTask, linkProblem, nextId, removeLink, removeTask, renameTask } from "@/lib/edit";
+import { addLink, addTask, linkProblem, nextId, removeLink, removeTask, renameTask, setGroup as groupTask } from "@/lib/edit";
 import type { Point } from "@/lib/geometry";
 import { parseMermaid, writeMarks } from "@/lib/mermaid";
 import type { Project } from "@/lib/project";
@@ -228,6 +228,7 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
     patch((p) => {
       const added = addTask(p.text, id, label);
       let next = blockedBy ? addLink(added, blockedBy, id) : added;
+      if (extra?.group) next = groupTask(next, id, extra.group);
       if (extra && extra.stage !== "todo") {
         const { done, active } = parseMermaid(next);
         (extra.stage === "done" ? done : active).add(id);
@@ -265,6 +266,16 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
       delete nextPositions[id];
       return { text: removeTask(p.text, id), details: nextDetails, positions: nextPositions };
     });
+  };
+
+  const assignGroup = (id: string, name: string) => {
+    const current = latest.current.text;
+    const next = groupTask(current, id, name);
+    if (next === current) return;
+    undoable(name.trim() ? `Moved to ${name.trim()}` : "Removed from group", (p) => ({
+      text: next,
+      details: { ...p.details, [id]: logged(p.details[id] ?? {}, name.trim() ? `Group set to ${name.trim()}` : "Removed from group") },
+    }));
   };
 
   const rename = (id: string, name: string) => {
@@ -385,10 +396,11 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
     </>
   );
   const grouping = (
-    <select aria-label="Group by" value={group} onChange={(e) => setGroup(e.target.value as Group)}>
-      <option value="none">Group: None</option>
-      <option value="assignee">Group: Assignee</option>
-      <option value="type">Group: Type</option>
+    <select aria-label="Swimlanes" value={group} onChange={(e) => setGroup(e.target.value as Group)}>
+      <option value="none">Lanes: None</option>
+      <option value="assignee">Lanes: Assignee</option>
+      <option value="type">Lanes: Type</option>
+      <option value="group">Lanes: Group</option>
     </select>
   );
 
@@ -548,6 +560,7 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
                 onLink={link}
                 onUnlink={unlink}
                 onDelete={remove}
+                onGroup={assignGroup}
                 frameRequest={frameRequest}
               />
               {narrow && (
@@ -593,6 +606,7 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
           onUpdate={update}
           onStage={stage}
           onRename={rename}
+          onGroup={assignGroup}
           onLink={link}
           onUnlink={unlink}
           onDelete={remove}
@@ -632,12 +646,14 @@ function CreateDialog({ onCreate, onClose }: { onCreate: (label: string) => void
           onCreate(name);
         }}
       >
-        <h2 id="create-title">Create task</h2>
-        <label>
-          Summary
-          <input name="name" autoFocus autoComplete="off" required />
-        </label>
-        <div className="inline-actions">
+        <div className="modal-body">
+          <h2 id="create-title">Create task</h2>
+          <label>
+            Summary
+            <input name="name" autoFocus autoComplete="off" required />
+          </label>
+        </div>
+        <div className="modal-footer">
           <button type="button" className="button-subtle" onClick={() => dialog.current!.close()}>Cancel</button>
           <button type="submit" className="button-primary">Create task</button>
         </div>

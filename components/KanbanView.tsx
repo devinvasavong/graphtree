@@ -10,8 +10,8 @@ import { Icon } from "./Icon";
 import { Lozenge } from "./Lozenge";
 import { Menu } from "./Menu";
 
-export type Group = "none" | "assignee" | "type";
-export type NewTask = { stage: Stage; details: Details };
+export type Group = "none" | "assignee" | "type" | "group";
+export type NewTask = { stage: Stage; details: Details; group?: string };
 
 type Props = {
   graph: ParsedGraph;
@@ -26,32 +26,33 @@ type Props = {
 };
 
 const COLUMNS = ["todo", "progress", "done"] as const;
-type Lane = { key: string; name: string; tasks: Task[]; details: Details };
+type Lane = { key: string; name: string; tasks: Task[]; details: Details; group?: string };
 
 /** Swimlanes for the chosen grouping. */
-function lanes(tasks: Task[], group: Group, details: Record<string, Details>): Lane[] {
+function lanes(tasks: Task[], group: Group, details: Record<string, Details>, groups: ParsedGraph["groups"]): Lane[] {
   if (group === "none") return [{ key: "all", name: "", tasks, details: {} }];
   const found = new Map<string, Lane>();
   for (const task of tasks) {
     const info = details[task.id] ?? {};
-    const key = group === "type" ? (info.type ?? "task") : (info.assignee?.trim() ?? "");
-    const lane = found.get(key) ?? {
+    const named = groups.find((g) => g.id === task.group)?.label;
+    const key = group === "group" ? (named ?? "") : group === "type" ? (info.type ?? "task") : (info.assignee?.trim() ?? "");
+    const lane: Lane = found.get(key) ?? (group === "group" ? { key, name: key || "No group", tasks: [], details: {}, group: key } : {
       key,
       name: group === "type" ? TYPE_LABEL[info.type ?? "task"] : key || "Unassigned",
       tasks: [],
       details: group === "type" ? { type: info.type ?? "task" } : { assignee: key },
-    };
+    });
     lane.tasks.push(task);
     found.set(key, lane);
   }
-  // Unassigned goes last.
+  // Unassigned and "No group" go last.
   return [...found.values()].sort((a, b) => Number(!a.key) - Number(!b.key) || a.name.localeCompare(b.name));
 }
 
 export function KanbanView(props: Props) {
   const { graph, details, visible, group } = props;
   const shown = graph.tasks.filter((t) => visible.has(t.id));
-  const all = lanes(shown, group, details);
+  const all = lanes(shown, group, details, graph.groups);
 
   return (
     <div className="board">
@@ -192,7 +193,7 @@ function Columns({ lane, status, details, onStage, onOpen, onDelete, onAdd }: Pr
                   e.preventDefault();
                   const name = new FormData(e.currentTarget).get("name")!.toString().trim();
                   if (!name) return;
-                  onAdd(name, { stage: column, details: lane.details });
+                  onAdd(name, { stage: column, details: lane.details, group: lane.group });
                   e.currentTarget.reset();
                 }}
                 onKeyDown={(e) => e.key === "Escape" && setAdding(null)}

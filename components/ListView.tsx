@@ -21,7 +21,7 @@ export function ListView({ graph, status, details, visible, onStage, onOpen }: P
       <table>
         <thead>
           <tr>
-            {["Type", "Key", "Summary", "Status", "Move to", "Assignee", "Priority", "Due"].map((name) => (
+            {["Type", "Key", "Summary", "Group", "Status", "Move to", "Assignee", "Priority", "Due"].map((name) => (
               <th key={name} scope="col">{name}</th>
             ))}
           </tr>
@@ -37,6 +37,7 @@ export function ListView({ graph, status, details, visible, onStage, onOpen }: P
                 <td>
                   <button type="button" className="button-link" onClick={() => onOpen(task.id)}>{task.label}</button>
                 </td>
+                <td>{graph.groups.find((g) => g.id === task.group)?.label}</td>
                 <td><Lozenge status={state} /></td>
                 <td>
                   <select

@@ -116,6 +116,27 @@ focused task, `+` and `-` zoom, and `0` fits the graph.
 Editing on the graph rewrites the Mermaid text. Only affected statements change,
 though a changed chain such as `a --> b --> c` is split into one link per line.
 
+### Groups
+
+Mermaid `subgraph` blocks become labelled boxes, such as Frontend and Backend:
+
+```
+flowchart LR
+    subgraph web["Frontend"]
+        ui[Build the UI]
+    end
+    subgraph srv["Backend"]
+        api[Build the API]
+    end
+    api --> ui
+```
+
+Or set **Group** in a task, or right-click a card to move it into an existing group.
+The Board can use groups as swimlanes. A task belongs to one group. Link tasks, not
+groups: an arrow to a group's id is read as a new task. Nested groups show only the
+innermost one.
+
+
 ## Not built yet
 
 Sprints, backlog, timeline, multiple projects, sync and sharing.

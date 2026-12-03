@@ -32,23 +32,27 @@ export function AboutDialog({ version, onClose }: { version: string; onClose: ()
   }, []);
   return (
     <dialog ref={dialog} className="dialog dialog-small" aria-labelledby="about-title" onClose={onClose}>
-      <div className="about">
-        <h2 id="about-title">Graph Tree</h2>
-        <p className="subtle">Version {version}</p>
-        <p>Made by Devin Vasavong. Free and open source under the MIT license.</p>
-        <h3>Built with</h3>
-        <ul>
-          {CREDITS.map(([name, url]) => (
-            <li key={name}>
-              <a href={url} {...external}>{name}</a>
-            </li>
-          ))}
-        </ul>
-        <p className="subtle">Interface patterns inspired by Atlassian’s design system. Not affiliated with Atlassian.</p>
-        <div className="inline-actions">
-          <button type="button" className="button-subtle" onClick={() => dialog.current!.close()}>Close</button>
-          <CoffeeLink />
+      <div className="modal-body">
+        <div>
+          <h2 id="about-title">Graph Tree</h2>
+          <p className="subtle">Version {version}</p>
         </div>
+        <p>Made by Devin Vasavong. Free and open source under the MIT license.</p>
+        <div>
+          <h3>Built with</h3>
+          <ul className="credits">
+            {CREDITS.map(([name, url]) => (
+              <li key={name}>
+                <a href={url} {...external}>{name}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <p className="subtle">Interface patterns inspired by Atlassian’s design system. Not affiliated with Atlassian.</p>
+      </div>
+      <div className="modal-footer">
+        <CoffeeLink />
+        <button type="button" onClick={() => dialog.current!.close()}>Close</button>
       </div>
     </dialog>
   );
