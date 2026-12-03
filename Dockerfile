@@ -12,6 +12,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000 GRA
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
+# The license has to travel with every copy.
+COPY --from=build /app/LICENSE ./
 RUN mkdir /data && chown node:node /data
 USER node
 VOLUME /data

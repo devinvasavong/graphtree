@@ -13,15 +13,16 @@ type Props = {
   visible: Set<string>;
   onStage: (id: string, stage: Stage) => void;
   onOpen: (id: string) => void;
+  readOnly?: boolean;
 };
 
-export function ListView({ graph, status, details, visible, onStage, onOpen }: Props) {
+export function ListView({ graph, status, details, visible, onStage, onOpen, readOnly }: Props) {
   return (
     <div className="list" role="region" aria-label="Task list" tabIndex={0}>
       <table>
         <thead>
           <tr>
-            {["Type", "Key", "Summary", "Group", "Status", "Move to", "Assignee", "Priority", "Due"].map((name) => (
+            {["Type", "Key", "Summary", "Group", "Status", "Move to", "Assignee", "Priority", "Due"].filter((name) => !readOnly || name !== "Move to").map((name) => (
               <th key={name} scope="col">{name}</th>
             ))}
           </tr>
@@ -39,17 +40,19 @@ export function ListView({ graph, status, details, visible, onStage, onOpen }: P
                 </td>
                 <td>{graph.groups.find((g) => g.id === task.group)?.label}</td>
                 <td><Lozenge status={state} /></td>
-                <td>
-                  <select
-                    aria-label={`Move ${task.label} to`}
-                    value={state === "blocked" ? "todo" : state}
-                    onChange={(e) => onStage(task.id, e.target.value as Stage)}
-                  >
-                    {(["todo", "progress", "done"] as const).map((value) => (
-                      <option key={value} value={value}>{STATUS_LABEL[value]}</option>
-                    ))}
-                  </select>
-                </td>
+                {!readOnly && (
+                  <td>
+                    <select
+                      aria-label={`Move ${task.label} to`}
+                      value={state === "blocked" ? "todo" : state}
+                      onChange={(e) => onStage(task.id, e.target.value as Stage)}
+                    >
+                      {(["todo", "progress", "done"] as const).map((value) => (
+                        <option key={value} value={value}>{STATUS_LABEL[value]}</option>
+                      ))}
+                    </select>
+                  </td>
+                )}
                 <td>{info.assignee?.trim() && <Avatar name={info.assignee.trim()} />}</td>
                 <td>{info.priority && <PriorityIcon priority={info.priority} />}</td>
                 <td>{info.due && formatDay(info.due)}</td>

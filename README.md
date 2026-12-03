@@ -1,9 +1,9 @@
 # Graph Tree
 
 Project planning as a dependency graph. A task stays blocked until everything that
-blocks it is done. Graph, Board and List views share the same tasks.
+blocks it is done. Graph, Board, List, Backlog and Timeline views share the same tasks.
 
-Free and open source. If it helps you, you can
+Source-available and free to self-host. If it helps you, you can
 [buy me a coffee](https://buymeacoffee.com/cdvasavong).
 
 ## Run it
@@ -56,27 +56,18 @@ docker compose cp graph-tree:/data ./backup
 docker compose start
 ```
 
-## Hosted mode (accounts)
+### Restore
 
-Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` and the app asks people to sign
-in with an emailed code. Each person gets one private board, stored in Supabase.
-Without them nothing changes: SQLite and no accounts. See `.env.example`.
-
-Run it locally (needs Docker and the Supabase CLI; uses ports 553xx):
+This replaces the current data with the backup. Check `./backup` holds your files first.
+Copied files arrive owned by another user, so keep the `chown` step or nothing can be saved.
 
 ```bash
-supabase start                   # prints the API URL and publishable key
-npm run test:db                  # checks nobody can reach another person's board
-SUPABASE_URL=http://127.0.0.1:55321 SUPABASE_PUBLISHABLE_KEY=<key> npm run dev
+docker compose stop
+docker compose run --rm --no-deps --user root graph-tree sh -c 'rm -f /data/graph-tree.db*'
+docker compose cp ./backup/. graph-tree:/data
+docker compose run --rm --no-deps --user root graph-tree chown -R node:node /data
+docker compose start
 ```
-
-Sign-in emails are caught locally at <http://127.0.0.1:55324>. With the app running,
-`APP_URL=http://127.0.0.1:3000 npm run test:hosted` signs in two test people.
-
-Before a public launch: apply `supabase/migrations`, set up your own email
-(SMTP) with the template in `supabase/templates`, set `GRAPH_TREE_ALLOWED_HOSTS`
-to your domain, and turn on CAPTCHA and review rate limits. Codes are requested
-from your server, so Supabase's per-address limits apply to all visitors together.
 
 ## Your data
 
@@ -116,6 +107,35 @@ focused task, `+` and `-` zoom, and `0` fits the graph.
 Editing on the graph rewrites the Mermaid text. Only affected statements change,
 though a changed chain such as `a --> b --> c` is split into one link per line.
 
+### Backlog and sprints
+
+The **Backlog** tab holds unfinished tasks that aren't in a sprint. Create a sprint,
+drag tasks into it (or use each task's actions menu) and start it. One sprint runs at
+a time, and the Board can show only that sprint. Completing it keeps finished tasks
+with the sprint and returns the rest to the backlog. Sprints belong to a project and
+are not written into the flowchart text.
+
+### Timeline
+
+The **Timeline** tab draws each task's start and due dates as a bar, grouped by task
+group, with sprint dates along the top. Drag a bar to move it or its right edge to
+change the end; with a bar focused, the arrow keys do the same (Shift for the end).
+A warning marks a task scheduled to start before something that blocks it ends.
+
+### Read-only links
+
+**Share** makes a link that lets anyone view a project's graph and list without signing
+in. They see tasks, statuses, descriptions, subtasks, assignees and dates, but not
+comments, history or `%%` notes, and they can't change anything. **Stop sharing**
+turns the link off. When self-hosting, viewers have to reach your server, and need
+its password if you set one.
+
+### Export and import
+
+The project menu can export a project to a `.graphtree.json` file and import one as a
+new project, here or on another install. The file holds everything in the project,
+**including comments and history**, so share it with care.
+
 ### Groups
 
 Mermaid `subgraph` blocks become labelled boxes, such as Frontend and Backend:
@@ -139,7 +159,7 @@ innermost one.
 
 ## Not built yet
 
-Sprints, backlog, timeline, multiple projects, sync and sharing.
+Live sync between open windows, and editing together.
 
 ## Credits
 
@@ -148,4 +168,12 @@ React, dagre, Hugeicons and Ringstem Text (a thickened
 version of Questrial, SIL Open Font License). Interface patterns are inspired by Atlassian's
 design system; this project is not affiliated with Atlassian.
 
-[MIT license](LICENSE).
+## License
+
+[PolyForm Shield 1.0.0](LICENSE). You can use, self-host, change and share Graph Tree,
+including at work. You can’t provide a product that competes with it or with a service
+its author runs using it, whether you charge for it or not. The license text is what
+counts, not this summary.
+
+Versions up to 0.2.0 were released under the MIT license and stay available under it.
+The Ringstem Text font is under the [SIL Open Font License](app/fonts/OFL.txt).

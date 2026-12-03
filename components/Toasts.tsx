@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert02Icon, Cancel01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { newId } from "@/lib/details";
 import { Icon } from "./Icon";
 
@@ -15,8 +15,10 @@ export type Toast = {
 };
 export type Notify = (toast: Omit<Toast, "id" | "leaving">) => void;
 
-const LIFETIME = 6000;
-const EXIT = 150;
+const LIFETIME = 5000;
+/** Longer when there is more to do than read: an Undo to press, or an error to take in. */
+const LONG_LIFETIME = 10000;
+const EXIT = 160;
 
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -33,13 +35,34 @@ export function useToasts() {
 
 /**
  * Rendered by the page, or by the open task dialog (anything outside a modal is inert).
- * Errors and toasts with an action stay until dismissed.
+ * Toasts leave on their own, pausing while pointed at or focused. An error that offers a way out,
+ * such as a failed save, stays until dismissed.
  */
 export function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: string) => void }) {
+  // When one leaves or arrives, the others glide to their new place instead of jumping.
+  const list = useRef<HTMLUListElement>(null);
+  const tops = useRef(new Map<Element, number>());
+  useLayoutEffect(() => {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = new Map<Element, number>();
+    for (const item of list.current!.children as HTMLCollectionOf<HTMLElement>) {
+      // offsetTop ignores transforms; the list hangs from the bottom, so measure up from there.
+      const top = item.offsetTop - list.current!.offsetHeight;
+      const before = tops.current.get(item);
+      if (!still && before !== undefined && before !== top)
+        item.animate([{ transform: `translateY(${before - top}px)` }, { transform: "none" }], {
+          duration: 200,
+          easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+        });
+      next.set(item, top);
+    }
+    tops.current = next;
+  }, [toasts]);
+
   return (
     <div className="toaster" role="region" aria-label="Notifications">
       <div role="status">
-      <ul>
+      <ul ref={list}>
         {toasts.map((toast) => (
           <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
         ))}
@@ -51,8 +74,9 @@ export function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
 
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => void }) {
   const [held, setHeld] = useState(false);
-  const left = useRef(LIFETIME);
-  const timed = toast.kind === "success" && !toast.action;
+  const lifetime = toast.action || toast.kind === "error" ? LONG_LIFETIME : LIFETIME;
+  const left = useRef(lifetime);
+  const timed = toast.kind === "success" || !toast.action;
 
   useEffect(() => {
     if (!timed || held) return;
@@ -66,7 +90,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
 
   return (
     <li
-      className={`toast toast-${toast.kind}${toast.leaving ? " toast-leaving" : ""}`}
+      className={`toast toast-${toast.kind}${held ? " toast-held" : ""}${toast.leaving ? " toast-leaving" : ""}`}
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
@@ -95,6 +119,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
       <button type="button" className="button-subtle button-icon" aria-label="Dismiss notification" onClick={() => onDismiss(toast.id)}>
         <Icon icon={Cancel01Icon} />
       </button>
+      {timed && <span className="toast-timer" aria-hidden="true" style={{ animationDuration: `${lifetime}ms` }} />}
     </li>
   );
 }

@@ -11,14 +11,18 @@ type Options<T> = {
 
 export function createSaver<T>({ revision, send, onError, onConflict, delay = 400 }: Options<T>) {
   let pending: { data: T } | null = null;
-  let sending = false;
+  let running: Promise<void> | null = null;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  async function flush() {
+  /** Resolves once everything pending has been sent, or an attempt has failed. */
+  function flush(): Promise<void> {
     clearTimeout(timer);
-    if (sending || stopped) return;
-    sending = true;
+    // `.finally` runs after this assignment, even when `drain` has nothing to do.
+    return (running ??= drain().finally(() => (running = null)));
+  }
+
+  async function drain() {
     while (pending && !stopped) {
       const job = pending;
       pending = null;
@@ -36,7 +40,6 @@ export function createSaver<T>({ revision, send, onError, onConflict, delay = 40
         break;
       }
     }
-    sending = false;
   }
 
   return {
@@ -46,6 +49,11 @@ export function createSaver<T>({ revision, send, onError, onConflict, delay = 40
       timer = setTimeout(flush, delay);
     },
     flush,
-    unsaved: () => sending || pending !== null,
+    unsaved: () => running !== null || pending !== null,
+    /** Drops anything not yet sent. For a saver that is being replaced. */
+    cancel() {
+      clearTimeout(timer);
+      pending = null;
+    },
   };
 }

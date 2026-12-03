@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseMermaid, writeMarks } from "./mermaid.ts";
-import { SAMPLE } from "./sample.ts";
+import { SAMPLE, SAMPLE_DETAILS } from "./sample.ts";
 import { resolveStatus } from "./status.ts";
 
 const ids = (text: string) => parseMermaid(text).tasks.map((t) => t.id);
@@ -11,8 +11,11 @@ test("sample parses cleanly", () => {
   const graph = parseMermaid(SAMPLE);
   assert.deepEqual(graph.errors, []);
   assert.equal(graph.direction, "LR");
-  assert.equal(graph.tasks.length, 9);
-  assert.equal(graph.links.length, 9);
+  assert.equal(graph.tasks.length, 6);
+  assert.equal(graph.links.length, 6);
+  assert.deepEqual(Object.keys(SAMPLE_DETAILS).sort(), graph.tasks.map((t) => t.id).sort(), "every step is explained");
+  const { status } = resolveStatus(graph);
+  assert.deepEqual([...status.values()].filter((s) => s === "todo").length, 1, "only the first step is open");
 });
 
 test("chains, groups, arrow styles and edge labels", () => {

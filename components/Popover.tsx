@@ -33,11 +33,21 @@ export function Popover({ label, className = "button-subtle button-icon", trigge
           // Lined up with the button's right edge, but never past either side of the screen.
           const screen = document.documentElement.clientWidth;
           const width = Math.min(260, screen - 16);
-          panel.style.right = `${Math.max(8, Math.min(screen - box.right, screen - width - 8))}px`;
+          const right = Math.max(8, Math.min(screen - box.right, screen - width - 8));
+          panel.style.right = `${right}px`;
+          // Scale from the middle of the button.
+          panel.style.transformOrigin = `${box.left + box.width / 2 - (screen - right - width)}px top`;
         }}
       >
         {children}
       </div>
     </>
   );
+}
+
+/** Closes the panel first and returns focus to its button, so a dialog can give focus back later. */
+export function closePopover(inside: HTMLElement) {
+  const panel = inside.closest<HTMLElement>("[popover]")!;
+  panel.hidePopover();
+  document.querySelector<HTMLElement>(`[popovertarget="${panel.id}"]`)?.focus();
 }

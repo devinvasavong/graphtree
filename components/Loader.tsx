@@ -1,37 +1,52 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { isProject, type Project } from "@/lib/project";
-import { SAMPLE } from "@/lib/sample";
-import { SignIn } from "./SignIn";
+import { isProject, type Project, type ProjectInfo } from "@/lib/project";
+import { SAMPLE, SAMPLE_DETAILS } from "@/lib/sample";
 import Workspace from "./Workspace";
 
 /** Where earlier versions kept the board. Read once, to move it into the database. */
 const OLD_KEY = "graph-tree:v1";
 
-export type User = { id: string; email: string };
-export type Loaded = { project: Project; revision: number; needsSave: boolean; user?: User };
+/** The project last open in this browser. */
+const LAST_KEY = "graph-tree:project";
 
-/** Resolves to "signed-out" when this server uses accounts and nobody is signed in. */
-async function load(): Promise<Loaded | "signed-out"> {
-  const response = await fetch("/api/project", { cache: "no-store" });
-  if (response.status === 401 && response.headers.get("content-type")?.startsWith("application/json")) return "signed-out";
+export type Loaded = {
+  id: string;
+  name: string;
+  projects: ProjectInfo[];
+  project: Project;
+  revision: number;
+  needsSave: boolean;
+};
+
+async function load(): Promise<Loaded> {
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(LAST_KEY);
+  } catch {}
+  const response = await fetch(last ? `/api/project?id=${encodeURIComponent(last)}` : "/api/project", { cache: "no-store" });
   if (!response.ok) throw new Error((await response.json().catch(() => null))?.error);
-  const { data, revision, user } = await response.json();
-  if (data) return { project: data, revision, needsSave: false, user };
+  const { id, name, projects, data, revision } = await response.json();
+  remember(id);
+  if (data) return { id, name, projects, project: data, revision, needsSave: false };
 
   let old: unknown;
-  // The browser-only board predates accounts, so it never moves into one.
   try {
-    if (user) throw null;
     old = { positions: {}, details: {}, ...JSON.parse(localStorage.getItem(OLD_KEY) ?? "null") };
   } catch {}
-  const { text, positions, details } = isProject(old) ? old : { text: SAMPLE, positions: {}, details: {} };
-  return { project: { text, positions, details }, revision, needsSave: true, user };
+  const { text, positions, details } = isProject(old) ? old : { text: SAMPLE, positions: {}, details: SAMPLE_DETAILS };
+  return { id, name, projects: [{ id, name }], project: { text, positions, details }, revision, needsSave: true };
+}
+
+function remember(id: string) {
+  try {
+    localStorage.setItem(LAST_KEY, id);
+  } catch {}
 }
 
 export default function Loader({ version }: { version: string }) {
-  const [loaded, setLoaded] = useState<Loaded | "signed-out" | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -46,22 +61,25 @@ export default function Loader({ version }: { version: string }) {
     };
   }, [attempt]);
 
-  if (loaded === "signed-out")
+  if (loaded)
     return (
-      <SignIn
-        onSignedIn={() => {
+      <Workspace
+        key={loaded.id}
+        initial={loaded}
+        version={version}
+        onOpenProject={(id) => {
+          remember(id);
           setLoaded(null);
           setAttempt((n) => n + 1);
         }}
       />
     );
-  if (loaded) return <Workspace initial={loaded} version={version} />;
   // Editing stays unavailable until loading works, so nothing can overwrite the database.
   return (
     <div className="loading" role={error ? "alert" : "status"}>
       {error ? (
         <>
-          <p>Unable to load your board. {error}</p>
+          <p>Unable to load your project. {error}</p>
           <button
             type="button"
             onClick={() => {

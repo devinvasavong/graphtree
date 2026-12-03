@@ -6,10 +6,10 @@ import {
   FilterIcon,
   InformationCircleIcon,
   LayoutTwoRowIcon,
-  Logout01Icon,
   MoreHorizontalIcon,
   Moon02Icon,
   Search01Icon,
+  Share08Icon,
   SidebarLeftIcon,
   Sun03Icon,
   UndoIcon,
@@ -21,23 +21,29 @@ import type { Point } from "@/lib/geometry";
 import { parseMermaid, writeMarks } from "@/lib/mermaid";
 import type { Project } from "@/lib/project";
 import { createSaver } from "@/lib/saver";
-import { SAMPLE } from "@/lib/sample";
+import { SAMPLE, SAMPLE_DETAILS } from "@/lib/sample";
 import { resolveStatus, STATUS_LABEL, type Stage } from "@/lib/status";
+import { addSprint, assignSprint, completeSprint, removeSprint, startSprint, updateSprint } from "@/lib/sprints";
+import { exportFile, fileName, importFile, MAX_FILE_BYTES } from "@/lib/transfer";
 import { AboutDialog, CoffeeLink } from "./About";
+import { BacklogView } from "./BacklogView";
 import { FlowchartProblems } from "./FlowchartProblems";
 import { Graph, type Positions } from "./Graph";
 import { Icon } from "./Icon";
 import { InfoTip } from "./InfoTip";
 import { KanbanView, type Group, type NewTask } from "./KanbanView";
 import { ListView } from "./ListView";
-import { Popover } from "./Popover";
+import { closePopover, Popover } from "./Popover";
+import { ProjectSwitcher } from "./ProjectSwitcher";
+import { ShareDialog } from "./ShareDialog";
 import type { Loaded } from "./Loader";
 import { TaskDialog } from "./TaskDialog";
 import { TextPanel, useNarrow } from "./TextPanel";
+import { TimelineView, type Zoom } from "./TimelineView";
 import { Toaster, useToasts } from "./Toasts";
 
 const THEME_KEY = "graph-tree:theme";
-const VIEWS = { graph: "Graph", board: "Board", list: "List" } as const;
+const VIEWS = { graph: "Graph", board: "Board", list: "List", backlog: "Backlog", timeline: "Timeline" } as const;
 
 type ViewName = keyof typeof VIEWS;
 type Theme = "dark" | "light";
@@ -50,11 +56,11 @@ function loadTheme(): Theme {
   }
 }
 
-async function send(data: Project, revision: number, owner?: string) {
+async function send(data: Project, revision: number, target: { id: string; name: string }) {
   const response = await fetch("/api/project", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ data, revision, owner }),
+    body: JSON.stringify({ ...target, data, revision }),
   });
   if (response.status === 409) return "conflict" as const;
   if (!response.ok) throw new Error(`Save failed: ${response.status}`);
@@ -66,15 +72,22 @@ const logged = (details: Details, text: string): Details => ({
   history: [{ id: newId(), text, at: new Date().toISOString() }, ...(details.history ?? [])].slice(0, 50),
 });
 
-export default function Workspace({ initial, version }: { initial: Loaded; version: string }) {
+type Props = { initial: Loaded; version: string; onOpenProject: (id: string) => void };
+
+export default function Workspace({ initial, version, onOpenProject }: Props) {
+  const [projects, setProjects] = useState(initial.projects);
   const [project, setProject] = useState<Project>(initial.project);
-  const { text, positions, details } = project;
+  const { text, positions, details, sprints = [] } = project;
+  /** Board shows only the active sprint's tasks. */
+  const [sprintOnly, setSprintOnly] = useState(false);
+  const [zoom, setZoom] = useState<Zoom>("weeks");
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [view, setView] = useState<ViewName>("graph");
   const [filters, setFilters] = useState(NO_FILTERS);
   const [openId, setOpenId] = useState<string | null>(null);
   const [group, setGroup] = useState<Group>("none");
   const [about, setAbout] = useState(false);
+  const [sharing, setSharing] = useState(false);
   // The side panel starts open; the narrow-screen drawer starts closed, so the graph shows first.
   const [panelOpen, setPanelOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -90,6 +103,7 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
   /** Always the newest project, so actions and Undo never work from a stale copy. */
   const latest = useRef(project);
   const saver = useRef<ReturnType<typeof createSaver<Project>>>(null);
+  const revision = useRef(initial.revision);
 
   const graph = useMemo(() => parseMermaid(text), [text]);
   const { status, looped } = useMemo(() => resolveStatus(graph), [graph]);
@@ -118,13 +132,17 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
 
   useEffect(() => {
     const created = createSaver<Project>({
-      revision: initial.revision,
-      send: (data, revision) => send(data, revision, initial.user?.id),
+      revision: revision.current,
+      send: async (data, at) => {
+        const result = await send(data, at, { id: initial.id, name: initial.name });
+        if (result !== "conflict") revision.current = result.revision;
+        return result;
+      },
       onError: () =>
         notify({
           kind: "error",
           title: "Unable to save",
-          detail: initial.user ? "Check your connection and that you’re still signed in." : "Check that the server is running.",
+          detail: "Check that the server is running.",
           action: { label: "Try again", run: () => void created.flush() },
         }),
       onConflict: () =>
@@ -142,7 +160,11 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
       event.preventDefault();
     };
     addEventListener("beforeunload", warn);
-    return () => removeEventListener("beforeunload", warn);
+    return () => {
+      removeEventListener("beforeunload", warn);
+      // Otherwise a replaced saver still sends, and the two saves conflict.
+      created.cancel();
+    };
   }, [initial, notify]);
 
   useEffect(() => {
@@ -278,6 +300,45 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
     }));
   };
 
+  /** A change to planning data that can be taken back, as long as nothing else has changed since. */
+  const sprintChange = (title: string, change: (current: Project) => Project) => {
+    const before = latest.current;
+    const after = change(before);
+    if (after === before) return;
+    commit(after);
+    notify({
+      kind: "success",
+      title,
+      action: {
+        label: "Undo",
+        run: () => {
+          if (latest.current !== after)
+            return notify({ kind: "error", title: "Unable to undo", detail: "The project has changed since then." });
+          commit(before);
+        },
+      },
+    });
+  };
+  const today = () => new Date().toLocaleDateString("en-CA");
+  const sprintName = (id: string) => latest.current.sprints?.find((s) => s.id === id)?.name ?? "Backlog";
+
+  const toSprint = (task: string, sprint: string) => {
+    if ((latest.current.details[task]?.sprint ?? "") === sprint) return;
+    sprintChange(`Moved to ${sprintName(sprint)}`, (p) => assignSprint(p, task, sprint));
+  };
+
+  const finishSprint = (id: string) => {
+    const { status: now } = resolveStatus(parseMermaid(latest.current.text));
+    const done = new Set([...now].filter(([, value]) => value === "done").map(([task]) => task));
+    sprintChange(`Completed ${sprintName(id)}`, (p) => completeSprint(p, id, done, today()));
+  };
+
+  const setDates = (id: string, start: string, due: string, announce: boolean) => {
+    const change = (p: Project): Project => ({ ...p, details: { ...p.details, [id]: { ...p.details[id], start, due } } });
+    if (!announce) return commit(change(latest.current));
+    sprintChange(`Rescheduled ${graph.tasks.find((t) => t.id === id)?.label ?? id}`, change);
+  };
+
   const rename = (id: string, name: string) => {
     // An edit can still be pending for a task that was just deleted.
     if (!parseMermaid(latest.current.text).tasks.some((t) => t.id === id)) return;
@@ -317,13 +378,67 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
     }
   };
 
-  const signOut = async () => {
+  /** Writes anything pending before leaving this project. False if that failed. */
+  const saved = async (title: string) => {
     await saver.current!.flush();
-    if (saver.current!.unsaved())
-      return notify({ kind: "error", title: "Unable to sign out yet", detail: "Your latest changes aren’t saved." });
-    const response = await fetch("/api/auth", { method: "DELETE" }).catch(() => null);
-    if (!response?.ok) return notify({ kind: "error", title: "Unable to sign out", detail: "Check your connection and try again." });
-    location.reload();
+    if (!saver.current!.unsaved()) return true;
+    notify({ kind: "error", title, detail: "Your latest changes aren’t saved." });
+    return false;
+  };
+
+  /** A change to the list of projects. Returns the reply, or null after saying what went wrong. */
+  const changeProjects = async (method: string, body: object, title: string) => {
+    const response = await fetch("/api/project", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+    if (response?.ok) return response;
+    notify({ kind: "error", title, detail: "Check your connection and try again." });
+    return null;
+  };
+
+  const openProject = async (id: string) => {
+    if (await saved("Unable to switch projects yet")) onOpenProject(id);
+  };
+
+  const createProject = async (name: string) => {
+    if (!(await saved("Unable to create a project yet"))) return;
+    const response = await changeProjects("POST", { name }, "Unable to create the project");
+    if (response) onOpenProject((await response.json()).id);
+  };
+
+  const exportProject = () => {
+    const name = projects.find((p) => p.id === initial.id)!.name;
+    const url = URL.createObjectURL(new Blob([exportFile(name, latest.current)], { type: "application/json" }));
+    const link = Object.assign(document.createElement("a"), { href: url, download: fileName(name) });
+    link.click();
+    // Revoked later: some browsers start reading the file after click() returns.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+
+  /** Always a new project, so an import can't overwrite anything. */
+  const importProject = async (file: File) => {
+    const title = "Unable to import the project";
+    const read = file.size > MAX_FILE_BYTES ? "The file is larger than 5 MB." : importFile(await file.text());
+    if (typeof read === "string") return notify({ kind: "error", title, detail: read });
+    if (!(await saved("Unable to import yet"))) return;
+    const response = await changeProjects("POST", { name: read.name, data: read.project }, title);
+    if (response) onOpenProject((await response.json()).id);
+  };
+
+  const renameProject = async (name: string) => {
+    // A brand new project has to exist before it can be renamed.
+    if (!(await saved("Unable to rename the project yet"))) return;
+    if (!(await changeProjects("PATCH", { id: initial.id, name }, "Unable to rename the project"))) return;
+    setProjects((all) => all.map((p) => (p.id === initial.id ? { ...p, name } : p)));
+    notify({ kind: "success", title: "Project renamed" });
+  };
+
+  const deleteProject = async () => {
+    if (!(await saved("Unable to delete the project yet"))) return;
+    if (!(await changeProjects("DELETE", { id: initial.id }, "Unable to delete the project"))) return;
+    onOpenProject(projects.find((p) => p.id !== initial.id)!.id);
   };
 
   const goToLine = (line: number) => {
@@ -336,11 +451,15 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
   };
 
   const useExample = () => {
-    undoable("Replaced with an example", () => ({ text: SAMPLE, positions: {} }));
+    // Details already saved under the same task ids win over the example's.
+    undoable("Replaced with an example", (p) => ({ text: SAMPLE, positions: {}, details: { ...SAMPLE_DETAILS, ...p.details } }));
     setFrameRequest((n) => n + 1);
   };
 
   const visible = new Set(graph.tasks.filter((t) => matches(filters, t.id, t.label, details[t.id])).map((t) => t.id));
+  const active = sprints.find((s) => s.state === "active");
+  const boardVisible =
+    sprintOnly && active ? new Set([...visible].filter((id) => details[id]?.sprint === active.id)) : visible;
   const assignees = [...new Set(graph.tasks.map((t) => details[t.id]?.assignee?.trim()).filter(Boolean))] as string[];
   const filtering = Object.values(filters).some(Boolean);
   const labels = new Map(graph.tasks.map((t) => [t.id, t.label]));
@@ -364,11 +483,29 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
       ))}
     </nav>
   );
+  const switcher = (
+    <ProjectSwitcher
+      current={initial.id}
+      projects={projects}
+      onOpen={openProject}
+      onCreate={createProject}
+      onRename={renameProject}
+      onDelete={deleteProject}
+      onExport={exportProject}
+      onImport={importProject}
+    />
+  );
   const themeLabel = theme === "dark" ? "Use light mode" : "Use dark mode";
   const themeIcon = theme === "dark" ? Sun03Icon : Moon02Icon;
   const canTidy = Boolean(Object.keys(positions).length || beforeTidy);
   const tidyLabel = beforeTidy ? "Undo tidy" : "Tidy layout";
   const tidyIcon = beforeTidy ? UndoIcon : LayoutTwoRowIcon;
+  const scale = (
+    <select aria-label="Timeline scale" value={zoom} onChange={(e) => setZoom(e.target.value as Zoom)}>
+      <option value="weeks">Weeks</option>
+      <option value="months">Months</option>
+    </select>
+  );
   const filterCount = [filters.type, filters.priority, filters.assignee].filter(Boolean).length;
   const filterControls = (
     <>
@@ -396,12 +533,20 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
     </>
   );
   const grouping = (
+    <>
+      {active && (
+        <select aria-label="Tasks shown" value={sprintOnly ? "sprint" : "all"} onChange={(e) => setSprintOnly(e.target.value === "sprint")}>
+          <option value="all">All tasks</option>
+          <option value="sprint">{active.name}</option>
+        </select>
+      )}
     <select aria-label="Swimlanes" value={group} onChange={(e) => setGroup(e.target.value as Group)}>
       <option value="none">Lanes: None</option>
       <option value="assignee">Lanes: Assignee</option>
       <option value="type">Lanes: Type</option>
       <option value="group">Lanes: Group</option>
     </select>
+    </>
   );
 
   return (
@@ -420,12 +565,16 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
               {version}
             </span>
           )}
+          {!narrow && switcher}
         </div>
         {/* On narrow screens the tabs get their own row, so they follow the actions in the DOM too. */}
         {!narrow && tabs}
         <div className="actions">
           {narrow ? (
             <Popover label="More" trigger={<Icon icon={MoreHorizontalIcon} />}>
+              <button type="button" className="button-subtle" onClick={(e) => { closePopover(e.currentTarget); setSharing(true); }}>
+                <Icon icon={Share08Icon} /> Share
+              </button>
               <CoffeeLink />
               <button type="button" className="button-subtle" onClick={(e) => { closePopover(e.currentTarget); setAbout(true); }}>
                 <Icon icon={InformationCircleIcon} /> About and credits
@@ -433,36 +582,34 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
               <button type="button" className="button-subtle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
                 <Icon icon={themeIcon} /> {themeLabel}
               </button>
-              {initial.user && (
-                <button type="button" className="button-subtle" onClick={(e) => { closePopover(e.currentTarget); void signOut(); }}>
-                  <Icon icon={Logout01Icon} /> Sign out
-                </button>
-              )}
               <p className="popover-note">
-                {initial.user && <>{initial.user.email}<br /></>}Version {version}
+                Version {version}
               </p>
             </Popover>
           ) : (
             <>
               <CoffeeLink />
+              <button type="button" className="button-subtle" onClick={() => setSharing(true)}>
+                <Icon icon={Share08Icon} /> Share
+              </button>
               <button type="button" className="button-subtle button-icon" aria-label="About and credits" title="About and credits" onClick={() => setAbout(true)}>
                 <Icon icon={InformationCircleIcon} />
               </button>
               <button type="button" className="button-subtle button-icon" aria-label={themeLabel} title={themeLabel} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
                 <Icon icon={themeIcon} />
               </button>
-              {initial.user && (
-                <button type="button" className="button-subtle button-icon" aria-label="Sign out" title={`Sign out ${initial.user.email}`} onClick={() => void signOut()}>
-                  <Icon icon={Logout01Icon} />
-                </button>
-              )}
             </>
           )}
           <button type="button" className="button-primary" onClick={() => setCreating(true)}>
             <Icon icon={Add01Icon} /> Create
           </button>
         </div>
-        {narrow && tabs}
+        {narrow && (
+          <div className="bar-row">
+            {tabs}
+            {switcher}
+          </div>
+        )}
       </header>
 
       <div className="toolbar" role="search">
@@ -478,12 +625,14 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
           >
             {filterControls}
             {view === "board" && grouping}
+            {view === "timeline" && scale}
           </Popover>
         ) : (
           filterControls
         )}
         <span className="sr-only" role="status">{filtering ? `${visible.size} matching tasks` : ""}</span>
         {!narrow && view === "board" && <div className="actions">{grouping}</div>}
+        {!narrow && view === "timeline" && <div className="actions">{scale}</div>}
         {!narrow && view === "graph" && (
           <div className="actions">
             <button type="button" className="button-subtle" onClick={tidy} disabled={!canTidy}>
@@ -580,7 +729,7 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
                   </p>
                   {/* Only offered when there is no text it could overwrite. */}
                   {!text.trim() && (
-                    <button type="button" onClick={() => { patch(() => ({ text: SAMPLE, positions: {} })); setFrameRequest((n) => n + 1); }}>
+                    <button type="button" onClick={() => { patch((p) => ({ text: SAMPLE, positions: {}, details: { ...SAMPLE_DETAILS, ...p.details } })); setFrameRequest((n) => n + 1); }}>
                       Load example
                     </button>
                   )}
@@ -590,11 +739,38 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
           </>
         )}
         {view === "board" && (
-          <KanbanView {...shared} group={group} onDelete={remove} onAdd={(label, extra) => create(label, undefined, undefined, extra)} />
+          <KanbanView {...shared} visible={boardVisible} group={group} onDelete={remove} onAdd={(label, extra) =>
+              // A task added while looking at the sprint belongs to it.
+              create(label, undefined, undefined, sprintOnly && active ? { ...extra, details: { ...extra.details, sprint: active.id } } : extra)
+            }
+          />
         )}
         {view === "list" && <ListView {...shared} />}
+        {view === "timeline" && <TimelineView {...shared} sprints={sprints} zoom={zoom} onDates={setDates} />}
+        {view === "backlog" && (
+          <BacklogView
+            {...shared}
+            sprints={sprints}
+            onAssign={toSprint}
+            onAdd={(label, sprint) =>
+              create(label, undefined, undefined, { stage: "todo", details: sprint ? { sprint } : {} })
+            }
+            onAddSprint={() => commit(addSprint(latest.current, newId()))}
+            onEditSprint={(id, change) => commit(updateSprint(latest.current, id, change))}
+            onStartSprint={(id) => sprintChange(`Started ${sprintName(id)}`, (p) => startSprint(p, id, today()))}
+            onCompleteSprint={finishSprint}
+            onRemoveSprint={(id) => sprintChange(`Deleted ${sprintName(id)}`, (p) => removeSprint(p, id))}
+          />
+        )}
       </main>
 
+      {sharing && (
+        <ShareDialog
+          projectId={initial.id}
+          prepare={() => saved("Unable to share yet")}
+          onClose={() => setSharing(false)}
+        />
+      )}
       {about && <AboutDialog version={version} onClose={() => setAbout(false)} />}
       {creating && <CreateDialog onCreate={create} onClose={() => setCreating(false)} />}
       {openId && status.has(openId) ? (
@@ -603,6 +779,7 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
           graph={graph}
           status={status}
           details={details[openId] ?? {}}
+          sprints={sprints}
           onUpdate={update}
           onStage={stage}
           onRename={rename}
@@ -621,13 +798,6 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
       )}
     </div>
   );
-}
-
-/** Closes the panel first and returns focus to its button, so a dialog can give focus back later. */
-function closePopover(inside: HTMLElement) {
-  const panel = inside.closest<HTMLElement>("[popover]")!;
-  panel.hidePopover();
-  document.querySelector<HTMLElement>(`[popovertarget="${panel.id}"]`)?.focus();
 }
 
 function CreateDialog({ onCreate, onClose }: { onCreate: (label: string) => void; onClose: () => void }) {

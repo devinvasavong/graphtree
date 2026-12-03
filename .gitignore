@@ -43,3 +43,7 @@ next-env.d.ts
 
 # local database
 /data/
+
+# design sources (logo font build), kept locally
+/design/
+

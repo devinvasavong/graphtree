@@ -32,6 +32,8 @@ type Props = {
   onDelete: (id: string) => void;
   /** A blank name takes the task out of its group. */
   onGroup: (id: string, name: string) => void;
+  /** Look and open only: no moving, linking, creating or status changes. */
+  readOnly?: boolean;
   /** Change this number to re-frame the graph. */
   frameRequest: number;
 };
@@ -63,7 +65,7 @@ const READABLE_ZOOM = 0.8;
 const GRID = 24;
 
 export function Graph(props: Props) {
-  const { graph, status, details, visible, positions, frameRequest } = props;
+  const { graph, status, details, visible, positions, frameRequest, readOnly } = props;
   const { onMove, onStage, onOpen, onCreate, onLink, onUnlink, onDelete, onGroup } = props;
   const surface = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
@@ -222,7 +224,7 @@ export function Graph(props: Props) {
     const port = target.closest<HTMLElement>("[data-port]")?.dataset.port;
     if (!port && target.closest("[data-action]")) return;
     const node = port ?? target.closest<HTMLElement>("[data-node]")?.dataset.node;
-    const kind = port ? "link" : node ? "node" : "pan";
+    const kind = port ? "link" : node && !readOnly ? "node" : "pan";
     const origin = kind === "node" ? boxes.get(node!)! : view;
     gesture.current = { id: event.pointerId, kind, node, start: point, origin, moved: false };
   };
@@ -283,7 +285,7 @@ export function Graph(props: Props) {
 
   const openMenu = (event: React.MouseEvent) => {
     const target = event.target as HTMLElement;
-    if (target.closest("[data-overlay]")) return;
+    if (readOnly || target.closest("[data-overlay]")) return;
     event.preventDefault();
     // The keyboard menu key reports no pointer position, so anchor to the element.
     const rect = target.getBoundingClientRect();
@@ -346,7 +348,7 @@ export function Graph(props: Props) {
     }
     setSmooth(false);
     const way = ARROWS[event.key];
-    if (way && node) {
+    if (way && node && !readOnly) {
       event.preventDefault();
       const box = boxes.get(node)!;
       const step = event.shiftKey ? 64 : 16;
@@ -392,7 +394,7 @@ export function Graph(props: Props) {
             setLinking(null);
         }}
         onDoubleClick={(e) => {
-          if ((e.target as HTMLElement).closest("[data-node], [data-overlay]")) return;
+          if (readOnly || (e.target as HTMLElement).closest("[data-node], [data-overlay]")) return;
           setComposer({ at: toWorld(e.clientX, e.clientY) });
         }}
       >
@@ -480,7 +482,7 @@ export function Graph(props: Props) {
                   <Badges id={task.id} details={details[task.id] ?? {}} />
                   <div className="task-foot">
                     <Lozenge status={state} />
-                    {state !== "blocked" && (
+                    {!readOnly && state !== "blocked" && (
                       <button
                         type="button"
                         className="task-action"
@@ -492,22 +494,24 @@ export function Graph(props: Props) {
                       </button>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className={`port port-${graph.direction}`}
-                    data-action
-                    data-port={task.id}
-                    aria-label={`Link ${task.label} to another task`}
-                    aria-pressed={source === task.id}
-                    title="Drag or click to link"
-                    onClick={(event) => {
-                      const dragged = suppressClick.current && event.detail > 0;
-                      suppressClick.current = false;
-                      if (!dragged) setLinking(source === task.id ? null : task.id);
-                    }}
-                  >
-                    <Icon icon={Link01Icon} size={14} />
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className={`port port-${graph.direction}`}
+                      data-action
+                      data-port={task.id}
+                      aria-label={`Link ${task.label} to another task`}
+                      aria-pressed={source === task.id}
+                      title="Drag or click to link"
+                      onClick={(event) => {
+                        const dragged = suppressClick.current && event.detail > 0;
+                        suppressClick.current = false;
+                        if (!dragged) setLinking(source === task.id ? null : task.id);
+                      }}
+                    >
+                      <Icon icon={Link01Icon} size={14} />
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -580,11 +584,21 @@ export function Graph(props: Props) {
       <div className="graph-help">
         <InfoTip label="How to use the graph">
           <ul>
+            {readOnly ? (
+              <>
+                <li>Select a card to read it.</li>
+                <li>Drag to pan. Pinch or Cmd/Ctrl + scroll to zoom.</li>
+                <li>Keys: arrows pan, + and − zoom, 0 fits.</li>
+              </>
+            ) : (
+              <>
             <li>Double-click empty space to create a task.</li>
             <li>Drag a card’s link button onto another card, or click it and then the card.</li>
             <li>Right-click a card, a line or empty space for more.</li>
             <li>Drag to pan. Pinch or Cmd/Ctrl + scroll to zoom.</li>
             <li>Keys: arrows pan or move a card, + and − zoom, 0 fits.</li>
+              </>
+            )}
           </ul>
         </InfoTip>
       </div>

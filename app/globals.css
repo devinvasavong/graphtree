@@ -85,7 +85,7 @@ button {
   background-color: var(--raised);
   border: 0; border-radius: 8px; box-shadow: 0 0 0 1px var(--line);
   font-weight: 500; cursor: pointer;
-  transition: scale 150ms ease-out;
+  transition: scale 150ms var(--ease-out), background-color 150ms ease, color 150ms ease;
 }
 button:not(:disabled):active { scale: 0.96; }
 button:disabled { opacity: 0.4; cursor: default; }
@@ -95,6 +95,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .button-subtle { background-color: transparent; box-shadow: none; }
 .button-icon { min-width: 32px; padding: 4px; }
 .button-primary { background-color: var(--accent); color: var(--on-accent); box-shadow: none; }
+.button-destructive { background-color: var(--danger); color: var(--on-accent); box-shadow: none; }
 .button-link { min-height: 24px; padding: 0; background: none; color: var(--accent); text-align: start; box-shadow: none; }
 @media (hover: hover) {
   .button-primary:not(:disabled):hover { background-color: var(--accent-hover); }
@@ -119,13 +120,6 @@ textarea { width: 100%; }
 .skip:focus { left: 8px; }
 .loading { display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; text-align: center; height: 100dvh; color: var(--muted); }
 .subtle { color: var(--muted); }
-.signin { display: flex; flex-direction: column; justify-content: center; gap: 16px; width: min(360px, 100%); min-height: 100dvh; margin-inline: auto; padding: 24px 16px; }
-.signin h1 { font-size: 20px; font-weight: 700; line-height: 28px; }
-.signin .logo { margin-bottom: 8px; }
-.signin form { display: flex; flex-direction: column; gap: 12px; }
-.signin label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
-.signin input, .signin button[type="submit"] { min-height: 40px; }
-.signin .error { color: var(--danger); }
 .icon { flex: none; }
 
 .app { display: flex; flex-direction: column; height: 100dvh; }
@@ -189,6 +183,10 @@ textarea { width: 100%; }
 .edges { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; }
 .group-box { position: absolute; top: 0; left: 0; background: color-mix(in srgb, var(--text) 4%, transparent); border: 1px solid var(--control); border-radius: 12px; pointer-events: none; }
 .group-box span { display: block; padding: 8px 16px 0; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 20px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.project-button { max-width: 220px; }
+.project-button span, .project-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-list { max-height: 40dvh; padding-bottom: 4px; overflow-y: auto; border-bottom: 1px solid var(--divider); }
+.project-list button { width: 100%; justify-content: space-between; gap: 8px; }
 .edge-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; }
 .edge-line { fill: none; stroke: var(--control); stroke-width: 1.5; stroke-dasharray: 4 4; pointer-events: none; transition: stroke 200ms ease; }
 .edge-head { fill: var(--control); transition: fill 200ms ease; }
@@ -239,7 +237,7 @@ td .avatar { margin: 0; }
 
 .lozenge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; transition: background-color 200ms ease, color 200ms ease; }
 .lozenge-icon { display: inline-flex; transition: opacity 200ms var(--ease-out), scale 200ms var(--ease-out); }
-@starting-style { .lozenge-icon { opacity: 0; scale: 0.5; } }
+@starting-style { .lozenge-icon-new { opacity: 0; scale: 0.9; } }
 .lozenge-todo { background: var(--neutral-bg); color: var(--neutral-text); }
 .lozenge-progress { background: var(--info-bg); color: var(--info-text); }
 .lozenge-done { background: var(--success-bg); color: var(--success-text); }
@@ -255,7 +253,10 @@ td .avatar { margin: 0; }
 .controls.tidy { left: auto; right: 16px; }
 .controls.tidy button { border-radius: 7px; }
 .popover-panel { position: fixed; inset: auto; margin: 0; width: min(260px, calc(100vw - 16px)); max-height: 70dvh; overflow-y: auto; overscroll-behavior: contain; padding: 8px; color: var(--text); background: var(--raised); border: 0; border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgb(0 0 0 / 0.28); }
-.popover-panel:popover-open { display: flex; flex-direction: column; gap: 4px; }
+/* Grows from the button that opened it; leaves faster than it arrives. */
+.popover-panel { opacity: 0; scale: 0.97; transition: opacity 120ms var(--ease-out), scale 120ms var(--ease-out), display 120ms allow-discrete, overlay 120ms allow-discrete; }
+.popover-panel:popover-open { display: flex; flex-direction: column; gap: 4px; opacity: 1; scale: 1; transition-duration: 160ms; }
+@starting-style { .popover-panel:popover-open { opacity: 0; scale: 0.97; } }
 .popover-panel > button, .popover-panel > a.coffee { justify-content: flex-start; gap: 8px; width: 100%; min-height: 44px; padding: 4px 12px; }
 .popover-panel select { width: 100%; min-height: 44px; }
 .popover-panel .people { padding: 8px; }
@@ -268,6 +269,8 @@ td .avatar { margin: 0; }
 .composer, .linking, .menu, .tooltip, .toast { background: var(--raised); border: 0; border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgb(0 0 0 / 0.28); }
 .composer { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 8px; width: 280px; padding: 8px; cursor: default; transform-origin: top left; transition: opacity 150ms var(--ease-out), scale 150ms var(--ease-out); }
 @starting-style { .composer { opacity: 0; scale: 0.97; } }
+.linking { transition: opacity 150ms var(--ease-out), translate 150ms var(--ease-out); }
+@starting-style { .linking { opacity: 0; translate: -50% -8px; } }
 .composer-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .linking { position: absolute; top: 12px; left: 50%; translate: -50% 0; z-index: 2; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 96px); padding: 4px 4px 4px 12px; cursor: default; }
 
@@ -283,10 +286,15 @@ td .avatar { margin: 0; }
 .tooltip li + li, .tooltip p + p { margin-top: 4px; }
 
 .toaster { position: fixed; right: 16px; bottom: 16px; z-index: 30; width: min(360px, calc(100vw - 32px)); pointer-events: none; }
-.toaster ul { display: flex; flex-direction: column; gap: 8px; }
-.toast { display: flex; align-items: flex-start; gap: 12px; padding: 12px; pointer-events: auto; transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out); }
+.toaster ul { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.toast { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px; overflow: clip; pointer-events: auto; transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out), scale 200ms var(--ease-out); }
 @starting-style { .toast { opacity: 0; translate: 0 100%; } }
-.toast-leaving { opacity: 0; translate: 0 8px; transition-duration: 150ms; }
+/* Leaves toward the edge it sits against. */
+.toast-leaving { opacity: 0; translate: 32px 0; scale: 0.96; transition-duration: 160ms; pointer-events: none; }
+/* Time left before it closes itself. Stops while the toast is held. */
+.toast-timer { position: absolute; inset: auto 0 0; height: 2px; background: var(--control); transform-origin: left; animation: toast-timer linear forwards; }
+.toast-held .toast-timer { animation-play-state: paused; }
+@keyframes toast-timer { to { transform: scaleX(0); } }
 .toast-success > .icon { color: var(--success); }
 .toast-error > .icon { color: var(--danger); }
 .toast-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -302,6 +310,7 @@ td .avatar { margin: 0; }
 .board > .columns { flex: 1 0 auto; }
 .lane > summary { display: list-item; min-height: 32px; padding: 4px; font-weight: 700; cursor: pointer; }
 .column { display: flex; flex-direction: column; gap: 4px; min-height: 120px; padding: 4px; background: var(--column); border: 1px solid var(--divider); border-radius: 12px; }
+.column { transition: border-color 150ms ease; }
 .column-over { border-color: var(--accent); }
 .column h2 { display: flex; align-items: center; gap: 8px; padding: 8px; font-size: 14px; font-weight: 700; color: var(--text); }
 .column h2 .icon { color: var(--success); }
@@ -335,6 +344,78 @@ a.coffee { display: inline-flex; align-items: center; gap: 4px; min-height: 32px
 .credits { display: flex; flex-wrap: wrap; column-gap: 16px; row-gap: 4px; }
 .credits a { display: inline-flex; align-items: center; min-height: 24px; }
 
+/* Backlog: one tinted panel per sprint, holding dense rows, as in Jira. */
+.backlog { display: flex; flex: 1; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; padding: 16px; overflow: auto; }
+.backlog > *, .plan-column > * { flex: none; }
+.plan-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Stacked: the sprints scroll inside half the screen, so the backlog stays in reach below them. */
+@media (max-width: 1099px), (max-height: 500px) {
+  .plan-column[aria-label="Sprints"] { max-height: 45dvh; overflow-y: auto; }
+}
+@media (min-width: 1100px) and (min-height: 501px) {
+  .backlog { flex-direction: row; overflow: hidden; }
+  .backlog > .plan-column { flex: 1 1 0; min-height: 0; padding-bottom: 4px; overflow-y: auto; overscroll-behavior: contain; }
+}
+.plan { display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--column); border: 1px solid var(--divider); border-radius: 12px; transition: border-color 150ms ease; }
+.plan-over { border-color: var(--accent); }
+.plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.plan-toggle { gap: 8px; padding-inline: 8px; font-weight: 700; }
+.plan-toggle .icon { transition: rotate 150ms var(--ease-out); }
+.plan-toggle[aria-expanded="true"] .icon { rotate: 90deg; }
+.plan-goal { flex-basis: 100%; padding-inline: 8px; color: var(--muted); overflow-wrap: anywhere; }
+.plan-heading { margin-top: 4px; font-weight: 700; }
+.tallies { display: inline-flex; gap: 4px; }
+.tallies .lozenge-progress { background: var(--info-bg); color: var(--info-text); }
+.tallies .lozenge-done { background: var(--success-bg); color: var(--success-text); }
+.work-list { background: var(--surface); border: 1px solid var(--divider); border-radius: 8px; overflow: clip; }
+.work-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 2px 4px 2px 12px; cursor: pointer; }
+.work-row + .work-row { border-top: 1px solid var(--divider); }
+@media (hover: hover) { .work-row:hover { background: var(--raised-hover); } }
+.work-key { width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-summary { flex: 1 1 200px; justify-content: flex-start; min-width: 0; min-height: 28px; padding: 0; background: none !important; box-shadow: none; font-weight: 400; text-align: start; overflow-wrap: anywhere; scale: none !important; }
+.work-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; margin-inline-start: auto; }
+/* Fixed slots keep the columns lined up from row to row. */
+.work-points, .work-icon, .work-avatar { display: inline-flex; justify-content: center; width: 24px; }
+.work-avatar .avatar { margin: 0; }
+.plan-empty { padding: 8px; border: 1px dashed var(--control); border-radius: 8px; color: var(--muted); text-align: center; }
+.plan-add { justify-content: flex-start; color: var(--muted); }
+.plan-new { display: flex; gap: 8px; padding: 4px; }
+.plan-new input { flex: 1; min-width: 0; }
+.field-pair { display: flex; flex-wrap: wrap; gap: 16px; }
+.field-pair label { flex: 1 1 140px; }
+/* Timeline: work items stay put on the left while dates scroll sideways, as in Jira. */
+.timeline { --label: 280px; flex: 1; min-width: 0; margin: 16px; overflow: auto; background: var(--surface); border: 1px solid var(--divider); border-radius: 8px; }
+.timeline-empty { flex: 1; padding: 32px 16px; text-align: center; color: var(--muted); }
+.time-sheet { position: relative; width: max-content; min-width: 100%; }
+.time-grid { position: absolute; top: 0; bottom: 0; left: var(--label); background-image: linear-gradient(to right, var(--divider) 1px, transparent 1px); pointer-events: none; }
+.time-today { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--warning); }
+.time-head, .time-row, .time-group { display: flex; border-bottom: 1px solid var(--divider); }
+.time-head { position: sticky; top: 0; z-index: 3; background: var(--column); }
+.time-label { position: sticky; left: 0; z-index: 2; display: flex; flex: none; align-items: center; gap: 8px; width: var(--label); padding: 0 12px; background: var(--surface); border-inline-end: 1px solid var(--divider); }
+.time-head .time-label { align-items: flex-end; padding-bottom: 8px; background: var(--column); font-size: 12px; font-weight: 600; color: var(--muted); }
+.time-label .work-summary { flex: 1 1 0; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.time-warning { display: inline-flex; color: var(--danger); }
+.time-scale { position: relative; height: 60px; overflow: clip; font-size: 12px; color: var(--muted); }
+.time-month { position: absolute; top: 2px; padding-inline-start: 4px; font-weight: 600; white-space: nowrap; }
+.time-week { position: absolute; top: 20px; line-height: 18px; text-align: center; }
+.time-now { color: var(--warning); font-weight: 700; }
+.time-sprint { position: absolute; bottom: 2px; height: 18px; padding-inline: 6px; overflow: hidden; background: var(--neutral-bg); color: var(--neutral-text); border-radius: 4px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.time-sprint-active { background: var(--info-bg); color: var(--info-text); }
+.time-group h2 { position: sticky; left: 0; padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.time-row { height: 40px; }
+.time-track { position: relative; flex: none; }
+.time-bar { position: absolute; top: 9px; left: 0; height: 22px; min-height: 22px !important; min-width: 0 !important; padding: 0; background: var(--control); box-shadow: none; border: 2px solid transparent; border-radius: 4px; cursor: grab; touch-action: none; scale: none !important; }
+.time-bar:active { cursor: grabbing; }
+@media (hover: hover) { .time-bar:not(:disabled):hover { background: var(--muted); } .time-bar.time-progress:hover { background: var(--accent-hover); } .time-bar.time-done:hover { background: var(--success); } .time-bar.time-blocked:hover { background: var(--neutral-bg); } }
+.time-progress { background: var(--accent); }
+.time-done { background: var(--success); }
+.time-blocked { background: var(--neutral-bg); border: 2px dashed var(--control); }
+.time-clash { border: 2px solid var(--danger); }
+.time-handle { position: absolute; top: -2px; bottom: -2px; right: -2px; width: 10px; cursor: ew-resize; }
+.time-handle::after { content: ""; position: absolute; inset: 5px 3px; border-inline: 1px solid var(--text); opacity: 0; transition: opacity 150ms ease; }
+.time-bar:hover .time-handle::after, .time-bar:focus-visible .time-handle::after { opacity: 0.8; }
+/* Stays beside the labels however far the dates are scrolled. */
+.time-add { position: sticky; left: calc(var(--label) + 8px); margin: 4px 8px; min-height: 30px !important; font-size: 12px; color: var(--muted); }
 .list { flex: 1; min-width: 0; padding: 16px; overflow: auto; }
 .list table { width: 100%; min-width: 760px; border-collapse: collapse; }
 .list th { text-align: start; font-size: 14px; font-weight: 500; color: var(--muted); }
@@ -355,7 +436,21 @@ a.coffee { display: inline-flex; align-items: center; gap: 4px; min-height: 32px
 .dialog-small form { min-height: 0; }
 .modal-body { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
 .modal-footer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--divider); }
-.modal-footer .coffee { margin-inline-end: auto; }
+/* Mid widths: make room so the header stays on one row. The coffee link keeps its name for screen readers. */
+@media (min-width: 701px) and (max-width: 1280px) and (min-height: 501px) {
+  .bar { column-gap: 8px; }
+  .bar .version { display: none; }
+  .actions .coffee-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.modal-footer .coffee, .modal-footer .modal-start { margin-inline-end: auto; }
+.modal-body p[role="status"]:empty { display: none; }
+.shared-name { min-width: 0; overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.bar > .lozenge { margin-inline-start: -16px; }
+.shared-body { min-height: 0; }
+.prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.facts { display: flex; flex-direction: column; gap: 4px; }
+.facts div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; }
+.facts dt { color: var(--muted); }
 .dialog-small label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .dialog-small h2 { font-size: 20px !important; }
 .dialog-frame { display: flex; flex-direction: column; height: 100%; }
@@ -411,11 +506,21 @@ a.coffee { display: inline-flex; align-items: center; gap: 4px; min-height: 32px
   /* Fills what is left, so the zoom and tidy buttons are on screen without scrolling. */
   .canvas { flex: 1 0 auto; min-height: 360px; }
   .bar { column-gap: 8px; }
-  .bar .tabs { flex-basis: 100%; }
+  .bar > .lozenge { margin-inline-start: 0; }
+  /* Tabs and the project share the second row. */
+  .bar-row { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+  .bar-row .tabs { gap: 0; max-width: 100%; overflow-x: auto; }
+  .bar-row .tabs button { padding-inline: 6px; }
+  .bar-row .tabs { flex: none; }
+  .bar-row .project-button { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-inline-start: auto; }
   .toolbar { flex-wrap: nowrap; }
   .search { flex: 1; min-width: 0; }
   .search input { width: 100%; min-width: 0; }
-  .board { overflow: visible; }
+  .board, .backlog { overflow: visible; }
+  .work-key { display: none; }
+  .timeline { --label: 140px; flex: 1 0 auto; min-height: 360px; max-height: 80dvh; margin: 8px; }
+  .time-label { padding: 0 8px; }
+  .time-label .type { display: none; }
   .columns { grid-template-columns: minmax(0, 1fr); }
   .dialog-body { display: flex; flex-direction: column; gap: 16px; padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; }
   .dialog-main, .dialog-side { flex: none; overflow: visible; }
@@ -424,7 +529,9 @@ a.coffee { display: inline-flex; align-items: center; gap: 4px; min-height: 32px
 .world-smooth { transition: transform 200ms var(--ease-out); }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast, .dialog, .composer, .menu, .tooltip, .lozenge-icon, .meter div { translate: none !important; scale: none !important; transition-property: opacity, display, overlay !important; }
+  .toast-timer { display: none; }
+  .linking { transition-property: opacity !important; }
+  .toast, .dialog, .composer, .menu, .tooltip, .popover-panel, .lozenge-icon, .meter div { translate: none !important; scale: none !important; transition-property: opacity, display, overlay !important; }
   .world-smooth { transition: none !important; }
   /* No movement, but a short fade still shows that something changed. */
   .drawer { translate: none !important; opacity: 0; }

@@ -13,6 +13,7 @@ import {
   type WorkType,
 } from "@/lib/details";
 import type { ParsedGraph } from "@/lib/mermaid";
+import type { Sprint } from "@/lib/sprints";
 import { STATUS_LABEL, type Stage, type Status } from "@/lib/status";
 import { TypeIcon } from "./Badges";
 import { Icon } from "./Icon";
@@ -27,6 +28,7 @@ type Props = {
   graph: ParsedGraph;
   status: Map<string, Status>;
   details: Details;
+  sprints: Sprint[];
   onUpdate: Update;
   onStage: (id: string, stage: Stage) => void;
   onRename: (id: string, name: string) => void;
@@ -278,6 +280,19 @@ export function TaskDialog(props: Props) {
                 options={graph.groups.map((g) => g.label)}
                 onSave={(name) => props.onGroup(id, name)}
               />
+              {props.sprints.length > 0 && (
+                <label>
+                  <span>Sprint</span>
+                  <select aria-label="Sprint" value={details.sprint ?? ""} onChange={(e) => set({ sprint: e.target.value || undefined })}>
+                    <option value="">Backlog</option>
+                    {props.sprints
+                      .filter((s) => s.state !== "done" || s.id === details.sprint)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                  </select>
+                </label>
+              )}
               {field("assignee", "Assignee", { placeholder: "Unassigned" })}
               {field("reporter", "Reporter", { placeholder: "None" })}
               <label>

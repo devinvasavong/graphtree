@@ -19,7 +19,7 @@ const external = { target: "_blank", rel: "noopener noreferrer" };
 export function CoffeeLink() {
   return (
     <a className="coffee" href={COFFEE_URL} {...external}>
-      <Icon icon={Coffee01Icon} /> Buy me a coffee
+      <Icon icon={Coffee01Icon} /> <span className="coffee-label">Buy me a coffee</span>
       <span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
@@ -37,7 +37,7 @@ export function AboutDialog({ version, onClose }: { version: string; onClose: ()
           <h2 id="about-title">Graph Tree</h2>
           <p className="subtle">Version {version}</p>
         </div>
-        <p>Made by Devin Vasavong. Free and open source under the MIT license.</p>
+        <p>Made by Devin Vasavong. Source-available under the PolyForm Shield license.</p>
         <div>
           <h3>Built with</h3>
           <ul className="credits">

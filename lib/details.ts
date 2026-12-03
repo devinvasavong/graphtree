@@ -12,6 +12,8 @@ export type Details = {
   priority?: Priority;
   labels?: string;
   points?: string;
+  /** Id of the sprint it is planned in. */
+  sprint?: string;
   /** YYYY-MM-DD */
   start?: string;
   due?: string;

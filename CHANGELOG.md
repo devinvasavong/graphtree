@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
+### Added
+
+- Multiple projects: create, switch, rename and delete. An existing board becomes "My project".
+- Export a project to a file, and import it as a new project.
+- A tutorial board for new people: six tasks that teach the app by using it.
+- Backlog tab and sprints: plan, start and complete sprints, with dates, a goal, story points
+  and a count of work by status. On wide screens, sprints and the backlog sit side by side
+  and scroll separately.
+- A Sprint field on tasks, and a Board filter for the active sprint.
+- Timeline tab: task dates as bars you can drag or move with the keyboard, in week or month
+  scale, grouped by task group, with sprint dates and a today line.
+- A warning when a task is scheduled to start before its blocker ends.
+- Read-only share links for a project's graph and list, which can be turned off at any time.
+  Comments, history and flowchart notes are not shared.
+- Small animations for menus, banners and closing notifications, and a time-left line on
+  notifications that close themselves.
+
+### Changed
+
+- Notifications close on their own, except errors that need you to act.
+- The license is now PolyForm Shield 1.0.0 instead of MIT: free to use and self-host, but not
+  to build a competing product. Versions up to 0.2.0 stay under MIT.
+
+### Removed
+
+- The optional hosted mode with email sign-in. Graph Tree runs on your own computer or server,
+  with no accounts. Export anything kept in hosted mode before updating.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
