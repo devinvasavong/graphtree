@@ -3,8 +3,11 @@
 import Image from "next/image";
 import {
   Add01Icon,
+  FilterIcon,
   InformationCircleIcon,
   LayoutTwoRowIcon,
+  Logout01Icon,
+  MoreHorizontalIcon,
   Moon02Icon,
   Search01Icon,
   SidebarLeftIcon,
@@ -21,11 +24,13 @@ import { createSaver } from "@/lib/saver";
 import { SAMPLE } from "@/lib/sample";
 import { resolveStatus, STATUS_LABEL, type Stage } from "@/lib/status";
 import { AboutDialog, CoffeeLink } from "./About";
+import { FlowchartProblems } from "./FlowchartProblems";
 import { Graph, type Positions } from "./Graph";
 import { Icon } from "./Icon";
 import { InfoTip } from "./InfoTip";
 import { KanbanView, type Group, type NewTask } from "./KanbanView";
 import { ListView } from "./ListView";
+import { Popover } from "./Popover";
 import type { Loaded } from "./Loader";
 import { TaskDialog } from "./TaskDialog";
 import { TextPanel, useNarrow } from "./TextPanel";
@@ -45,11 +50,11 @@ function loadTheme(): Theme {
   }
 }
 
-async function send(data: Project, revision: number) {
+async function send(data: Project, revision: number, owner?: string) {
   const response = await fetch("/api/project", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ data, revision }),
+    body: JSON.stringify({ data, revision, owner }),
   });
   if (response.status === 409) return "conflict" as const;
   if (!response.ok) throw new Error(`Save failed: ${response.status}`);
@@ -81,6 +86,7 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
   const [beforeTidy, setBeforeTidy] = useState<Positions | null>(null);
   const { toasts, notify, dismiss } = useToasts();
   const pasted = useRef(false);
+  const source = useRef<HTMLTextAreaElement>(null);
   /** Always the newest project, so actions and Undo never work from a stale copy. */
   const latest = useRef(project);
   const saver = useRef<ReturnType<typeof createSaver<Project>>>(null);
@@ -113,12 +119,12 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
   useEffect(() => {
     const created = createSaver<Project>({
       revision: initial.revision,
-      send,
+      send: (data, revision) => send(data, revision, initial.user?.id),
       onError: () =>
         notify({
           kind: "error",
           title: "Unable to save",
-          detail: "Check that the server is running.",
+          detail: initial.user ? "Check your connection and that you’re still signed in." : "Check that the server is running.",
           action: { label: "Try again", run: () => void created.flush() },
         }),
       onConflict: () =>
@@ -152,8 +158,10 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
     const timer = setTimeout(() => {
       const bad = graph.errors.length;
       notify(
-        bad
-          ? { kind: "error", title: `Unable to read ${bad === 1 ? "one line" : `${bad} lines`}`, detail: `Check line ${graph.errors[0].line}.` }
+        graph.unsupported
+          ? { kind: "error", title: "Unable to import", detail: `That’s a ${graph.unsupported}. Paste a flowchart instead.` }
+          : bad
+          ? { kind: "error", title: `Unable to read ${bad === 1 ? "one line" : `${bad} lines`}`, detail: `Check line ${graph.errors[0].line} in the text panel.` }
           : { kind: "success", title: "Flowchart imported" },
       );
     });
@@ -212,6 +220,10 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
   };
 
   const create = (label: string, at?: Point, blockedBy?: string, extra?: NewTask) => {
+    // Adding flowchart lines to another kind of diagram would only muddle it.
+    const { unsupported } = parseMermaid(latest.current.text);
+    if (unsupported)
+      return notify({ kind: "error", title: "Unable to create a task", detail: `Replace the ${unsupported} with a flowchart first.` });
     const id = nextId([...parseMermaid(latest.current.text).tasks.map((t) => t.id), ...Object.keys(latest.current.details)]);
     patch((p) => {
       const added = addTask(p.text, id, label);
@@ -294,6 +306,29 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
     }
   };
 
+  const signOut = async () => {
+    await saver.current!.flush();
+    if (saver.current!.unsaved())
+      return notify({ kind: "error", title: "Unable to sign out yet", detail: "Your latest changes aren’t saved." });
+    const response = await fetch("/api/auth", { method: "DELETE" }).catch(() => null);
+    if (!response?.ok) return notify({ kind: "error", title: "Unable to sign out", detail: "Check your connection and try again." });
+    location.reload();
+  };
+
+  const goToLine = (line: number) => {
+    const field = source.current!;
+    const lines = field.value.split("\n");
+    const start = lines.slice(0, line - 1).reduce((total, l) => total + l.length + 1, 0);
+    field.blur();
+    field.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0));
+    field.focus();
+  };
+
+  const useExample = () => {
+    undoable("Replaced with an example", () => ({ text: SAMPLE, positions: {} }));
+    setFrameRequest((n) => n + 1);
+  };
+
   const visible = new Set(graph.tasks.filter((t) => matches(filters, t.id, t.label, details[t.id])).map((t) => t.id));
   const assignees = [...new Set(graph.tasks.map((t) => details[t.id]?.assignee?.trim()).filter(Boolean))] as string[];
   const filtering = Object.values(filters).some(Boolean);
@@ -309,6 +344,54 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
     </select>
   );
 
+  const tabs = (
+    <nav className="tabs" aria-label="Views">
+      {Object.entries(VIEWS).map(([value, name]) => (
+        <button key={value} type="button" aria-current={view === value ? "page" : undefined} onClick={() => setView(value as ViewName)}>
+          {name}
+        </button>
+      ))}
+    </nav>
+  );
+  const themeLabel = theme === "dark" ? "Use light mode" : "Use dark mode";
+  const themeIcon = theme === "dark" ? Sun03Icon : Moon02Icon;
+  const canTidy = Boolean(Object.keys(positions).length || beforeTidy);
+  const tidyLabel = beforeTidy ? "Undo tidy" : "Tidy layout";
+  const tidyIcon = beforeTidy ? UndoIcon : LayoutTwoRowIcon;
+  const filterCount = [filters.type, filters.priority, filters.assignee].filter(Boolean).length;
+  const filterControls = (
+    <>
+      {select("type", "Type", Object.entries(TYPE_LABEL))}
+      {select("priority", "Priority", Object.entries(PRIORITY_LABEL))}
+      {assignees.length > 0 && (
+        <div className="people" role="group" aria-label="Filter by assignee">
+          {assignees.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-label={name}
+              title={name}
+              aria-pressed={filters.assignee === name}
+              onClick={() => setFilters({ ...filters, assignee: filters.assignee === name ? "" : name })}
+            >
+              {initials(name)}
+            </button>
+          ))}
+        </div>
+      )}
+      {filtering && (
+        <button type="button" className="button-subtle" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>
+      )}
+    </>
+  );
+  const grouping = (
+    <select aria-label="Group by" value={group} onChange={(e) => setGroup(e.target.value as Group)}>
+      <option value="none">Group: None</option>
+      <option value="assignee">Group: Assignee</option>
+      <option value="type">Group: Type</option>
+    </select>
+  );
+
   return (
     <div className="app">
       <a className="skip" href="#content">Skip to content</a>
@@ -318,37 +401,56 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
             <Image className="logo logo-dark" src="/logo-white.png" alt="Graph Tree" width={128} height={22} loading="eager" />
             <Image className="logo logo-light" src="/logo.png" alt="Graph Tree" width={128} height={22} loading="eager" />
           </h1>
-          <span className="version">
-            <span className="sr-only">Version </span>
-            <span aria-hidden="true">v</span>
-            {version}
-          </span>
+          {!narrow && (
+            <span className="version">
+              <span className="sr-only">Version </span>
+              <span aria-hidden="true">v</span>
+              {version}
+            </span>
+          )}
         </div>
-        <nav className="tabs" aria-label="Views">
-          {Object.entries(VIEWS).map(([value, name]) => (
-            <button key={value} type="button" aria-current={view === value ? "page" : undefined} onClick={() => setView(value as ViewName)}>
-              {name}
-            </button>
-          ))}
-        </nav>
+        {/* On narrow screens the tabs get their own row, so they follow the actions in the DOM too. */}
+        {!narrow && tabs}
         <div className="actions">
-          <CoffeeLink />
-          <button type="button" className="button-subtle button-icon" aria-label="About and credits" title="About and credits" onClick={() => setAbout(true)}>
-            <Icon icon={InformationCircleIcon} />
-          </button>
-          <button
-            type="button"
-            className="button-subtle button-icon"
-            aria-label={theme === "dark" ? "Use light mode" : "Use dark mode"}
-            title={theme === "dark" ? "Use light mode" : "Use dark mode"}
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          >
-            <Icon icon={theme === "dark" ? Sun03Icon : Moon02Icon} />
-          </button>
+          {narrow ? (
+            <Popover label="More" trigger={<Icon icon={MoreHorizontalIcon} />}>
+              <CoffeeLink />
+              <button type="button" className="button-subtle" onClick={(e) => { closePopover(e.currentTarget); setAbout(true); }}>
+                <Icon icon={InformationCircleIcon} /> About and credits
+              </button>
+              <button type="button" className="button-subtle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+                <Icon icon={themeIcon} /> {themeLabel}
+              </button>
+              {initial.user && (
+                <button type="button" className="button-subtle" onClick={(e) => { closePopover(e.currentTarget); void signOut(); }}>
+                  <Icon icon={Logout01Icon} /> Sign out
+                </button>
+              )}
+              <p className="popover-note">
+                {initial.user && <>{initial.user.email}<br /></>}Version {version}
+              </p>
+            </Popover>
+          ) : (
+            <>
+              <CoffeeLink />
+              <button type="button" className="button-subtle button-icon" aria-label="About and credits" title="About and credits" onClick={() => setAbout(true)}>
+                <Icon icon={InformationCircleIcon} />
+              </button>
+              <button type="button" className="button-subtle button-icon" aria-label={themeLabel} title={themeLabel} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+                <Icon icon={themeIcon} />
+              </button>
+              {initial.user && (
+                <button type="button" className="button-subtle button-icon" aria-label="Sign out" title={`Sign out ${initial.user.email}`} onClick={() => void signOut()}>
+                  <Icon icon={Logout01Icon} />
+                </button>
+              )}
+            </>
+          )}
           <button type="button" className="button-primary" onClick={() => setCreating(true)}>
             <Icon icon={Add01Icon} /> Create
           </button>
         </div>
+        {narrow && tabs}
       </header>
 
       <div className="toolbar" role="search">
@@ -356,41 +458,24 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
           <Icon icon={Search01Icon} />
           <input type="search" aria-label="Search tasks" placeholder="Search" value={filters.query} onChange={(e) => setFilters({ ...filters, query: e.target.value })} />
         </div>
-        {select("type", "Type", Object.entries(TYPE_LABEL))}
-        {select("priority", "Priority", Object.entries(PRIORITY_LABEL))}
-        {assignees.length > 0 && (
-          <div className="people" role="group" aria-label="Filter by assignee">
-            {assignees.map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-label={name}
-                title={name}
-                aria-pressed={filters.assignee === name}
-                onClick={() => setFilters({ ...filters, assignee: filters.assignee === name ? "" : name })}
-              >
-                {initials(name)}
-              </button>
-            ))}
-          </div>
-        )}
-        {filtering && (
-          <button type="button" className="button-subtle" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>
+        {narrow ? (
+          <Popover
+            label={filterCount ? `Filter, ${filterCount} on` : "Filter"}
+            className="filter-button"
+            trigger={<><Icon icon={FilterIcon} /> Filter{filterCount > 0 && <span className="count">{filterCount}</span>}</>}
+          >
+            {filterControls}
+            {view === "board" && grouping}
+          </Popover>
+        ) : (
+          filterControls
         )}
         <span className="sr-only" role="status">{filtering ? `${visible.size} matching tasks` : ""}</span>
-        {view === "board" && (
+        {!narrow && view === "board" && <div className="actions">{grouping}</div>}
+        {!narrow && view === "graph" && (
           <div className="actions">
-            <select aria-label="Group by" value={group} onChange={(e) => setGroup(e.target.value as Group)}>
-              <option value="none">Group: None</option>
-              <option value="assignee">Group: Assignee</option>
-              <option value="type">Group: Type</option>
-            </select>
-          </div>
-        )}
-        {view === "graph" && (
-          <div className="actions">
-            <button type="button" className="button-subtle" onClick={tidy} disabled={!Object.keys(positions).length && !beforeTidy}>
-              <Icon icon={beforeTidy ? UndoIcon : LayoutTwoRowIcon} /> {beforeTidy ? "Undo tidy" : "Tidy layout"}
+            <button type="button" className="button-subtle" onClick={tidy} disabled={!canTidy}>
+              <Icon icon={tidyIcon} /> {tidyLabel}
             </button>
           </div>
         )}
@@ -415,6 +500,7 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
               }
             >
               <textarea
+                ref={source}
                 id="source"
                 name="source"
                 value={text}
@@ -422,7 +508,7 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
                 autoCapitalize="off"
                 autoComplete="off"
                 aria-describedby="source-messages"
-                aria-invalid={graph.errors.length > 0}
+                aria-invalid={graph.errors.length > 0 || !!graph.unsupported}
                 placeholder={"flowchart LR\n    a[Design] --> b[Build]"}
                 onChange={(e) => setText(e.target.value)}
                 onPaste={() => {
@@ -430,12 +516,12 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
                   setFrameRequest((n) => n + 1);
                 }}
               />
-              <div id="source-messages" className="messages" role="status">
-                {graph.errors.map((e, i) => (
-                  <p key={i}>Line {e.line}: {e.message}</p>
-                ))}
-                {looped.length > 0 && <p>Remove one arrow from the loop to unblock {looped.map((id) => labels.get(id)).join(", ")}.</p>}
-              </div>
+              <FlowchartProblems
+                graph={graph}
+                looped={looped.map((id) => labels.get(id)!)}
+                onGoToLine={goToLine}
+                onUseExample={useExample}
+              />
               {/* A modal drawer covers the page, so messages have to appear inside it. */}
               {narrow && drawerOpen && <Toaster toasts={toasts} onDismiss={dismiss} />}
             </TextPanel>
@@ -464,10 +550,21 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
                 onDelete={remove}
                 frameRequest={frameRequest}
               />
+              {narrow && (
+                <div className="controls tidy">
+                  <button type="button" aria-label={tidyLabel} title={tidyLabel} onClick={tidy} disabled={!canTidy}>
+                    <Icon icon={tidyIcon} size={20} />
+                  </button>
+                </div>
+              )}
               {graph.tasks.length === 0 && (
                 <div className="empty">
-                  <h2>No tasks yet</h2>
-                  <p>Create a task, or add a Mermaid flowchart in the text panel.</p>
+                  <h2>{graph.unsupported ? "No flowchart to show" : "No tasks yet"}</h2>
+                  <p>
+                    {graph.unsupported
+                      ? `The text panel holds a ${graph.unsupported}. Graph Tree reads flowcharts only.`
+                      : "Create a task, or add a Mermaid flowchart in the text panel."}
+                  </p>
                   {/* Only offered when there is no text it could overwrite. */}
                   {!text.trim() && (
                     <button type="button" onClick={() => { patch(() => ({ text: SAMPLE, positions: {} })); setFrameRequest((n) => n + 1); }}>
@@ -510,6 +607,13 @@ export default function Workspace({ initial, version }: { initial: Loaded; versi
       )}
     </div>
   );
+}
+
+/** Closes the panel first and returns focus to its button, so a dialog can give focus back later. */
+function closePopover(inside: HTMLElement) {
+  const panel = inside.closest<HTMLElement>("[popover]")!;
+  panel.hidePopover();
+  document.querySelector<HTMLElement>(`[popovertarget="${panel.id}"]`)?.focus();
 }
 
 function CreateDialog({ onCreate, onClose }: { onCreate: (label: string) => void; onClose: () => void }) {

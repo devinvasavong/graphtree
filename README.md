@@ -56,6 +56,28 @@ docker compose cp graph-tree:/data ./backup
 docker compose start
 ```
 
+## Hosted mode (accounts)
+
+Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` and the app asks people to sign
+in with an emailed code. Each person gets one private board, stored in Supabase.
+Without them nothing changes: SQLite and no accounts. See `.env.example`.
+
+Run it locally (needs Docker and the Supabase CLI; uses ports 553xx):
+
+```bash
+supabase start                   # prints the API URL and publishable key
+npm run test:db                  # checks nobody can reach another person's board
+SUPABASE_URL=http://127.0.0.1:55321 SUPABASE_PUBLISHABLE_KEY=<key> npm run dev
+```
+
+Sign-in emails are caught locally at <http://127.0.0.1:55324>. With the app running,
+`APP_URL=http://127.0.0.1:3000 npm run test:hosted` signs in two test people.
+
+Before a public launch: apply `supabase/migrations`, set up your own email
+(SMTP) with the template in `supabase/templates`, set `GRAPH_TREE_ALLOWED_HOSTS`
+to your domain, and turn on CAPTCHA and review rate limits. Codes are requested
+from your server, so Supabase's per-address limits apply to all visitors together.
+
 ## Your data
 
 The board is stored in SQLite at `data/graph-tree.db`. Back up by stopping the

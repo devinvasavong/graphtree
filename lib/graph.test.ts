@@ -57,3 +57,15 @@ test("writeMarks round-trips", () => {
     assert.deepEqual([...parseMermaid(writeMarks(next, [], [])).done], []);
   }
 });
+
+test("another kind of diagram is named once and read as no tasks", () => {
+  const sequence = "%% note\n```mermaid\nsequenceDiagram\n    Alice->>John: Hello\n    John-->>Alice: Great!\n";
+  const graph = parseMermaid(sequence);
+  assert.equal(graph.unsupported, "sequence diagram");
+  assert.deepEqual([graph.tasks, graph.links, graph.errors], [[], [], []]);
+  assert.equal(parseMermaid("---\ntitle: x\n---\nerDiagram\n").unsupported, "entity relationship diagram");
+  assert.equal(parseMermaid("pie title Pets\n").unsupported, "pie chart");
+  // Tasks that merely share a diagram's name are still a flowchart.
+  for (const text of ["pie --> b", "timeline[Plan it]", "flowchart LR\n    gantt --> b"])
+    assert.equal(parseMermaid(text).unsupported, undefined, text);
+});

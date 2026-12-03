@@ -12,7 +12,25 @@ export type ParsedGraph = {
   /** In progress. */
   active: Set<string>;
   errors: ParseError[];
+  /** Set when the text is another kind of Mermaid diagram, such as "sequence diagram". */
+  unsupported?: string;
 };
+
+const OTHER_DIAGRAMS: Record<string, string> = {
+  sequenceDiagram: "sequence diagram", classDiagram: "class diagram", "classDiagram-v2": "class diagram",
+  stateDiagram: "state diagram", "stateDiagram-v2": "state diagram", erDiagram: "entity relationship diagram",
+  gantt: "Gantt chart", pie: "pie chart", mindmap: "mind map", timeline: "timeline", journey: "user journey",
+  gitGraph: "Git graph", quadrantChart: "quadrant chart", requirementDiagram: "requirement diagram", C4Context: "C4 diagram",
+};
+
+/** The first line that says anything decides what kind of diagram this is. */
+function otherDiagram(text: string): string | undefined {
+  const body = text.replace(/^\s*---\n[\s\S]*?\n---\s*\n/, "");
+  const first = body.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("%%") && !l.startsWith("```"));
+  // A following arrow or "&" means it is a task that happens to share the name.
+  const word = first && /^([\w-]+)(?:\s+(?![-=&.<])\S.*)?$/.exec(first)?.[1];
+  return word && Object.hasOwn(OTHER_DIAGRAMS, word) ? OTHER_DIAGRAMS[word] : undefined;
+}
 
 const ID = /^[\p{L}\p{N}_]+(?:[-.][\p{L}\p{N}_]+)*/u;
 // Longest openers first, so "([" wins over "(".
@@ -53,9 +71,9 @@ export type Ref = { id: string; label?: string; shape?: [string, string]; mark?:
 export type StatementLink = Link & { arrow: string };
 
 function readNode(input: string): { ref: Ref; rest: string } {
-  if (!input) throw new Error("Add a task after the last arrow or &.");
+  if (!input) throw new Error("The line stops after an arrow or &. Add a task after it.");
   const id = ID.exec(input)?.[0];
-  if (!id) throw new Error(`Add a task id, such as a1, before "${input.slice(0, 24)}".`);
+  if (!id) throw new Error("Start each task with a short id made of letters or numbers, like a1.");
   let rest = input.slice(id.length);
   let label: string | undefined;
   let found: [string, string] | undefined;
@@ -65,7 +83,7 @@ function readNode(input: string): { ref: Ref; rest: string } {
     const body = rest.slice(open.length);
     const quoted = /^\s*"[^"]*"\s*/.exec(body)?.[0];
     const end = body.indexOf(close, quoted?.length ?? 0);
-    if (end === -1) throw new Error(`Add "${close}" to close the label for ${id}.`);
+    if (end === -1) throw new Error(`The label for ${id} isn’t closed. Add ${close} after it.`);
     label = cleanLabel(body.slice(0, end));
     found = shape;
     rest = body.slice(end + close.length);
@@ -98,7 +116,7 @@ function readArrow(input: string): { arrow: string; label?: string; rest: string
     return { arrow, label, rest: input.slice(withText[0].length).trimStart() };
   }
   const arrow = ARROW.exec(input);
-  if (!arrow) throw new Error(`Add an arrow, such as -->, before "${input.slice(0, 24)}".`);
+  if (!arrow) throw new Error("Join tasks with a flowchart arrow, like a --> b.");
   let rest = input.slice(arrow[0].length).trimStart();
   const piped = /^\|([^|]*)\|/.exec(rest);
   if (piped) rest = rest.slice(piped[0].length).trimStart();
@@ -134,6 +152,9 @@ export function parseMermaid(text: string): ParsedGraph {
   const active = new Set<string>();
   const marks: Record<string, Set<string> | undefined> = { done, active };
   const errors: ParseError[] = [];
+
+  const unsupported = otherDiagram(text);
+  if (unsupported) return { direction, tasks: [], links: [], done, active, errors, unsupported };
 
   const add = (ref: Ref) => {
     const task = tasks.get(ref.id) ?? { id: ref.id, label: ref.id };

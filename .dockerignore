@@ -5,6 +5,8 @@
 node_modules
 data
 design
+supabase
+scripts
 .env*
 *.pem
 *.tsbuildinfo
