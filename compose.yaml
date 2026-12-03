@@ -1,0 +1,16 @@
+services:
+  graph-tree:
+    build: .
+    image: graph-tree
+    restart: unless-stopped
+    ports:
+      # Only this machine can connect. Read "Self-host" in the README before changing it.
+      - "127.0.0.1:${GRAPH_TREE_PORT:-3000}:3000"
+    environment:
+      GRAPH_TREE_PASSWORD: ${GRAPH_TREE_PASSWORD:-}
+      GRAPH_TREE_ALLOWED_HOSTS: ${GRAPH_TREE_ALLOWED_HOSTS:-}
+    volumes:
+      - graph-tree-data:/data
+
+volumes:
+  graph-tree-data:

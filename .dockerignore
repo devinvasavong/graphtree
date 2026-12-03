@@ -1,0 +1,11 @@
+# Keep local data, secrets and build output out of the image.
+.git
+.github
+.next
+node_modules
+data
+design
+.env*
+*.pem
+*.tsbuildinfo
+.DS_Store

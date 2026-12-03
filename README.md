@@ -1,36 +1,108 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Graph Tree
 
-## Getting Started
+Project planning as a dependency graph. A task stays blocked until everything that
+blocks it is done. Graph, Board and List views share the same tasks.
 
-First, run the development server:
+Free and open source. If it helps you, you can
+[buy me a coffee](https://buymeacoffee.com/cdvasavong).
+
+## Run it
+
+Needs Node 22.13 or newer.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev                      # http://localhost:3000
+npm run build && npm start       # production
+npm test
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Self-host with Docker
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+docker compose up -d --build     # http://localhost:3000
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The board is kept in the `graph-tree-data` volume, so rebuilding or updating
+keeps it. To update, pull the new code and run the same command.
+`docker compose down` stops the app; adding `-v` also **deletes the board**.
 
-## Learn More
+By default only the machine running Docker can connect. Settings go in a `.env`
+file next to `compose.yaml`:
 
-To learn more about Next.js, take a look at the following resources:
+| Setting | Use |
+| --- | --- |
+| `GRAPH_TREE_PASSWORD` | Ask for a password. Any user name works. |
+| `GRAPH_TREE_ALLOWED_HOSTS` | Host names allowed besides `localhost`, comma-separated, without ports. |
+| `GRAPH_TREE_PORT` | Port on your machine. Default `3000`. |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Reaching it from other devices
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Set a long, random `GRAPH_TREE_PASSWORD`.
+2. Set `GRAPH_TREE_ALLOWED_HOSTS` to the name you will visit, such as `tasks.example.com`.
+3. Put an HTTPS reverse proxy (Caddy, nginx, Traefik or a tunnel) in front of
+   `127.0.0.1:3000`. It must pass the original `Host` header through.
 
-## Deploy on Vercel
+Keep the port bound to `127.0.0.1`. Without HTTPS the password crosses the
+network unprotected. There is no limit on password attempts, so add one in your
+reverse proxy if the app is on the public internet. Everyone with the password
+shares one board.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Back up
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+docker compose stop
+docker compose cp graph-tree:/data ./backup
+docker compose start
+```
+
+## Your data
+
+The board is stored in SQLite at `data/graph-tree.db`. Back up by stopping the
+server and copying the `data` folder. Set `GRAPH_TREE_DB` to keep it elsewhere.
+
+**There are no accounts.** By default the server only listens on your own
+machine, and the API only answers `localhost`. Don't expose it to a network or
+the internet without a password (`GRAPH_TREE_PASSWORD`) or your own sign-in in
+front of it, and list the host name in `GRAPH_TREE_ALLOWED_HOSTS`.
+
+A board saved by an earlier browser-only version is moved into the database the
+first time you open the app in that browser, if the database is empty.
+
+## Syntax
+
+```
+flowchart LR
+    schema[Design the schema] --> api[Build the API]
+    wire[Wireframes] --> ui[Build the UI]
+    api & ui --> ship([Ship])
+    class schema,wire done
+```
+
+- `flowchart LR`, `TD`, `RL` or `BT` sets the layout direction.
+- `A --> B` means B needs A. `---`, `-.->`, `==>` and edge labels work too.
+- `class a done` or `a:::done` marks a task done; `active` marks it in progress.
+  The app rewrites these for you.
+- `subgraph`, `style`, `classDef`, `linkStyle` and `click` lines are ignored.
+- Only flowcharts are supported, not other Mermaid diagram types.
+
+On the graph: double-click empty space to create a task, drag a card's link button
+onto another card (or click it, then the card), and right-click for more. Drag to
+pan, pinch or Cmd/Ctrl + scroll to zoom. From the keyboard, arrows pan or move the
+focused task, `+` and `-` zoom, and `0` fits the graph.
+
+Editing on the graph rewrites the Mermaid text. Only affected statements change,
+though a changed chain such as `a --> b --> c` is split into one link per line.
+
+## Not built yet
+
+Sprints, backlog, timeline, multiple projects, sync and sharing.
+
+## Credits
+
+Made by [Devin Vasavong](https://buymeacoffee.com/cdvasavong). Built with Next.js,
+React, dagre, Hugeicons and Ringstem Text (a thickened
+version of Questrial, SIL Open Font License). Interface patterns are inspired by Atlassian's
+design system; this project is not affiliated with Atlassian.
+
+[MIT license](LICENSE).
