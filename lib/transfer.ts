@@ -41,10 +41,10 @@ export function importFile(contents: string): { name: string; project: Project }
   try {
     file = JSON.parse(contents);
   } catch {
-    return "That file isn’t a Graph Tree export.";
+    return "That file isn’t a graphtree export.";
   }
-  if (file?.app !== "graph-tree") return "That file isn’t a Graph Tree export.";
-  if (file.format !== FORMAT) return "That file is from a newer version of Graph Tree. Update, then import it.";
+  if (file?.app !== "graph-tree") return "That file isn’t a graphtree export.";
+  if (file.format !== FORMAT) return "That file is from a newer version of graphtree. Update, then import it.";
   if (!isProject(file.project)) return "That export is damaged and can’t be read.";
   const { text, positions, details, sprints } = file.project;
   return {

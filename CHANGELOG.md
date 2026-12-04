@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-03
+
+### Changed
+
+- The product name is now written as graphtree in the app and README.
+- The README shows the logo, status badges and a screenshot.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

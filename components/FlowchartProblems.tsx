@@ -34,7 +34,7 @@ export function FlowchartProblems({ graph, looped, onGoToLine, onUseExample }: P
       </p>
       {unsupported && (
         <>
-          <p>Graph Tree only reads flowcharts, so there are no tasks to show. Your text hasn’t been changed.</p>
+          <p>graphtree only reads flowcharts, so there are no tasks to show. Your text hasn’t been changed.</p>
           <button type="button" onClick={onUseExample}>Replace with an example</button>
         </>
       )}

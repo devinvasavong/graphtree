@@ -14,8 +14,8 @@ test("an export imports unchanged", () => {
 });
 
 test("unusable files say why", () => {
-  assert.match(importFile("nope") as string, /isn’t a Graph Tree export/);
-  assert.match(importFile("{}") as string, /isn’t a Graph Tree export/);
+  assert.match(importFile("nope") as string, /isn’t a graphtree export/);
+  assert.match(importFile("{}") as string, /isn’t a graphtree export/);
   assert.match(importFile('{"app":"graph-tree","format":2}') as string, /newer version/);
   assert.match(importFile('{"app":"graph-tree","format":1,"project":{}}') as string, /damaged/);
 });

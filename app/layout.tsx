@@ -15,12 +15,12 @@ const sans = localFont({
 export const metadata: Metadata = {
   metadataBase: new URL("https://graphtree.app"),
   title: {
-    default: "Graph Tree — Visual Project Planning",
-    template: "%s | Graph Tree",
+    default: "graphtree — Visual Project Planning",
+    template: "%s | graphtree",
   },
   description:
-    "Plan projects visually with dependency graphs, Kanban boards, task timelines, and sprint backlogs. Graph Tree keeps every task and prerequisite in sync.",
-  applicationName: "Graph Tree",
+    "Plan projects visually with dependency graphs, Kanban boards, task timelines, and sprint backlogs. graphtree keeps every task and prerequisite in sync.",
+  applicationName: "graphtree",
   keywords: [
     "project planning",
     "dependency graph",
@@ -41,8 +41,8 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: "/",
-    siteName: "Graph Tree",
-    title: "Graph Tree — Visual Project Planning",
+    siteName: "graphtree",
+    title: "graphtree — Visual Project Planning",
     description:
       "Plan projects with dependency graphs, Kanban boards, timelines, and sprints.",
     images: [
@@ -56,7 +56,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Graph Tree — Visual Project Planning",
+    title: "graphtree — Visual Project Planning",
     description:
       "Plan projects with dependency graphs, Kanban boards, timelines, and sprints.",
     images: ["/graphtree.jpg"],

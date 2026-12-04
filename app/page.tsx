@@ -5,7 +5,7 @@ export default function Home() {
   const structuredData = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: "Graph Tree",
+    name: "graphtree",
     url: "https://graphtree.app",
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",

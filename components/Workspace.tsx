@@ -590,8 +590,8 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
       <header className="bar">
         <div className="brand">
           <h1>
-            <Image className="logo logo-dark" src="/logo-white.png" alt="Graph Tree" width={128} height={22} loading="eager" />
-            <Image className="logo logo-light" src="/logo.png" alt="Graph Tree" width={128} height={22} loading="eager" />
+            <Image className="logo logo-dark" src="/logo-white.png" alt="graphtree" width={128} height={22} loading="eager" />
+            <Image className="logo logo-light" src="/logo.png" alt="graphtree" width={128} height={22} loading="eager" />
           </h1>
           {!narrow && (
             <span className="version">
@@ -759,7 +759,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
                   <h2>{graph.unsupported ? "No flowchart to show" : "No tasks yet"}</h2>
                   <p>
                     {graph.unsupported
-                      ? `The text panel holds a ${graph.unsupported}. Graph Tree reads flowcharts only.`
+                      ? `The text panel holds a ${graph.unsupported}. graphtree reads flowcharts only.`
                       : "Create a task, or add a Mermaid flowchart in the text panel."}
                   </p>
                   {/* Only offered when there is no text it could overwrite. */}

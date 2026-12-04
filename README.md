@@ -1,10 +1,18 @@
-# Graph Tree
+# graphtree
+
+![graphtree logo](public/graphtree.jpg)
+
+[![Checks](https://github.com/devinvasavong/graphtree/actions/workflows/ci.yml/badge.svg?branch=graph-tree-v1)](https://github.com/devinvasavong/graphtree/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/package-json/v/devinvasavong/graphtree/graph-tree-v1)](CHANGELOG.md)
+[![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-blue)](LICENSE)
 
 Project planning as a dependency graph. A task stays blocked until everything that
 blocks it is done. Graph, Board, List, Backlog and Timeline views share the same tasks.
 
-Source-available and free to self-host. If it helps you, you can
-[buy me a coffee](https://buymeacoffee.com/cdvasavong).
+![The graphtree graph view: the Mermaid flowchart beside the task cards it draws](.github/screenshot.png)
+
+[Try it at graphtree.app](https://graphtree.app). Source-available and free to
+self-host. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/cdvasavong).
 
 ## Run it
 
@@ -161,7 +169,6 @@ The Board can use groups as swimlanes. A task belongs to one group. Link tasks, 
 groups: an arrow to a group's id is read as a new task. Nested groups show only the
 innermost one.
 
-
 ## Not built yet
 
 Live sync between open windows, and editing together.
@@ -175,7 +182,7 @@ design system; this project is not affiliated with Atlassian.
 
 ## License
 
-[PolyForm Shield 1.0.0](LICENSE). You can use, self-host, change and share Graph Tree,
+[PolyForm Shield 1.0.0](LICENSE). You can use, self-host, change and share graphtree,
 including at work. You can’t provide a product that competes with it or with a service
 its author runs using it, whether you charge for it or not. The license text is what
 counts, not this summary.

@@ -35,7 +35,7 @@ export function AboutDialog({ version, onClose }: { version: string; onClose: ()
     <dialog ref={dialog} className="dialog dialog-small" aria-labelledby="about-title" onClose={onClose}>
       <div className="modal-body">
         <div>
-          <h2 id="about-title">Graph Tree</h2>
+          <h2 id="about-title">graphtree</h2>
           <p className="subtle">Version {version}</p>
         </div>
         <p>Made by Devin Vasavong. Source-available under the PolyForm Shield license.</p>

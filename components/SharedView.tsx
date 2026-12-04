@@ -62,8 +62,8 @@ function Viewer({ name, data }: Shared) {
     <div className="app">
       <header className="bar">
         <div className="brand">
-          <Image className="logo logo-dark" src="/logo-white.png" alt="Graph Tree" width={128} height={22} loading="eager" />
-          <Image className="logo logo-light" src="/logo.png" alt="Graph Tree" width={128} height={22} loading="eager" />
+          <Image className="logo logo-dark" src="/logo-white.png" alt="graphtree" width={128} height={22} loading="eager" />
+          <Image className="logo logo-light" src="/logo.png" alt="graphtree" width={128} height={22} loading="eager" />
         </div>
         <h1 className="shared-name">{name}</h1>
         <span className="lozenge lozenge-todo">View only</span>
