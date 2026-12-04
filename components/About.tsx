@@ -2,6 +2,7 @@
 
 import { Coffee01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef } from "react";
+import { WEB } from "@/lib/mode";
 import { Icon } from "./Icon";
 
 export const COFFEE_URL = "https://buymeacoffee.com/cdvasavong";
@@ -38,6 +39,7 @@ export function AboutDialog({ version, onClose }: { version: string; onClose: ()
           <p className="subtle">Version {version}</p>
         </div>
         <p>Made by Devin Vasavong. Source-available under the PolyForm Shield license.</p>
+        {WEB && <p>Your project is saved only in this browser. Clearing site data deletes it, so export a copy now and then.</p>}
         <div>
           <h3>Built with</h3>
           <ul className="credits">

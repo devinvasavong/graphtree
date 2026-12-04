@@ -17,6 +17,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { initials, matches, newId, NO_FILTERS, PRIORITY_LABEL, TYPE_LABEL, type Details } from "@/lib/details";
 import { addLink, addTask, linkProblem, nextId, removeLink, removeTask, renameTask, setGroup as groupTask } from "@/lib/edit";
+import { WEB } from "@/lib/mode";
+import { projectApi } from "@/lib/project-api";
 import type { Point } from "@/lib/geometry";
 import { parseMermaid, writeMarks } from "@/lib/mermaid";
 import type { Project } from "@/lib/project";
@@ -34,6 +36,7 @@ import { InfoTip } from "./InfoTip";
 import { KanbanView, type Group, type NewTask } from "./KanbanView";
 import { ListView } from "./ListView";
 import { closePopover, Popover } from "./Popover";
+import { PaidDialog, ReplaceDialog } from "./PaidDialog";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { ShareDialog } from "./ShareDialog";
 import type { Loaded } from "./Loader";
@@ -57,7 +60,7 @@ function loadTheme(): Theme {
 }
 
 async function send(data: Project, revision: number, target: { id: string; name: string }) {
-  const response = await fetch("/api/project", {
+  const response = await projectApi("/api/project", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...target, data, revision }),
@@ -88,6 +91,9 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
   const [group, setGroup] = useState<Group>("none");
   const [about, setAbout] = useState(false);
   const [sharing, setSharing] = useState(false);
+  /** Website only: the paid plan notice, and an import waiting to replace the project. */
+  const [paid, setPaid] = useState(false);
+  const [incoming, setIncoming] = useState<{ name: string; project: Project } | null>(null);
   // The side panel starts open; the narrow-screen drawer starts closed, so the graph shows first.
   const [panelOpen, setPanelOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -142,7 +148,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
         notify({
           kind: "error",
           title: "Unable to save",
-          detail: "Check that the server is running.",
+          detail: WEB ? "This browser’s storage may be full or blocked. Export your project to keep a copy." : "Check that the server is running.",
           action: { label: "Try again", run: () => void created.flush() },
         }),
       onConflict: () =>
@@ -184,20 +190,21 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
           ? { kind: "error", title: "Unable to import", detail: `That’s a ${graph.unsupported}. Paste a flowchart instead.` }
           : bad
           ? { kind: "error", title: `Unable to read ${bad === 1 ? "one line" : `${bad} lines`}`, detail: `Check line ${graph.errors[0].line} in the text panel.` }
-          : { kind: "success", title: "Flowchart imported" },
+          : { kind: "quiet", title: "Flowchart imported" },
       );
     });
     return () => clearTimeout(timer);
   }, [graph, notify]);
 
   /** A change that can be taken back from its toast, as long as nothing else changed the text. */
-  const undoable = (title: string, change: (current: Project) => Partial<Project>) => {
+  const undoable = (title: string, change: (current: Project) => Partial<Project>, group?: string) => {
     const before = latest.current;
     patch(change);
     const after = latest.current.text;
     notify({
       kind: "success",
       title,
+      group,
       action: {
         label: "Undo",
         run: () => {
@@ -235,7 +242,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
       .filter(([task, value]) => value !== "blocked" && before.status.get(task) === "blocked")
       .map(([task]) => name(task));
     notify({
-      kind: "success",
+      kind: "quiet",
       title: `${name(id)}: ${STATUS_LABEL[to]}`,
       detail: unblocked.length ? `Unblocked ${unblocked.join(", ")}.` : undefined,
     });
@@ -262,7 +269,17 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
         details: { ...p.details, [id]: logged(extra?.details ?? {}, "Task created") },
       };
     });
-    notify({ kind: "success", title: `Created ${label}` });
+    // Say so on screen only when the new task isn't there to be seen.
+    const { details: made } = latest.current;
+    const filteredOut = !matches(filters, id, label.trim(), made[id]);
+    const outsideSprint = view === "board" && sprintOnly && !!active && made[id]?.sprint !== active.id;
+    notify(
+      filteredOut
+        ? { kind: "success", title: `Created ${label}`, detail: "Your filters are hiding it.", action: { label: "Clear filters", run: () => setFilters(NO_FILTERS) } }
+        : outsideSprint
+          ? { kind: "success", title: `Created ${label}`, detail: "It isn’t in the active sprint.", action: { label: "Show all tasks", run: () => setSprintOnly(false) } }
+          : { kind: "quiet", title: `Created ${label}` },
+    );
   };
 
   const link = (source: string, target: string) => {
@@ -297,11 +314,11 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
     undoable(name.trim() ? `Moved to ${name.trim()}` : "Removed from group", (p) => ({
       text: next,
       details: { ...p.details, [id]: logged(p.details[id] ?? {}, name.trim() ? `Group set to ${name.trim()}` : "Removed from group") },
-    }));
+    }), "move");
   };
 
   /** A change to planning data that can be taken back, as long as nothing else has changed since. */
-  const sprintChange = (title: string, change: (current: Project) => Project) => {
+  const sprintChange = (title: string, change: (current: Project) => Project, group?: string) => {
     const before = latest.current;
     const after = change(before);
     if (after === before) return;
@@ -309,6 +326,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
     notify({
       kind: "success",
       title,
+      group,
       action: {
         label: "Undo",
         run: () => {
@@ -324,7 +342,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
 
   const toSprint = (task: string, sprint: string) => {
     if ((latest.current.details[task]?.sprint ?? "") === sprint) return;
-    sprintChange(`Moved to ${sprintName(sprint)}`, (p) => assignSprint(p, task, sprint));
+    sprintChange(`Moved to ${sprintName(sprint)}`, (p) => assignSprint(p, task, sprint), "move");
   };
 
   const finishSprint = (id: string) => {
@@ -336,7 +354,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
   const setDates = (id: string, start: string, due: string, announce: boolean) => {
     const change = (p: Project): Project => ({ ...p, details: { ...p.details, [id]: { ...p.details[id], start, due } } });
     if (!announce) return commit(change(latest.current));
-    sprintChange(`Rescheduled ${graph.tasks.find((t) => t.id === id)?.label ?? id}`, change);
+    sprintChange(`Rescheduled ${graph.tasks.find((t) => t.id === id)?.label ?? id}`, change, "move");
   };
 
   const rename = (id: string, name: string) => {
@@ -346,7 +364,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
       text: renameTask(p.text, id, name),
       details: { ...p.details, [id]: logged(p.details[id] ?? {}, `Renamed to ${name.trim()}`) },
     }));
-    notify({ kind: "success", title: "Title saved" });
+    notify({ kind: "quiet", title: "Title saved" });
   };
 
   const update = useCallback(
@@ -369,10 +387,15 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
     setFrameRequest((n) => n + 1);
   };
 
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(latest.current.text);
-      notify({ kind: "success", title: "Flowchart copied" });
+      notify({ kind: "quiet", title: "Flowchart copied" });
+      setCopied(true);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
     } catch {
       notify({ kind: "error", title: "Unable to copy", detail: "Select the text and copy it yourself." });
     }
@@ -388,13 +411,13 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
 
   /** A change to the list of projects. Returns the reply, or null after saying what went wrong. */
   const changeProjects = async (method: string, body: object, title: string) => {
-    const response = await fetch("/api/project", {
+    const response = await projectApi("/api/project", {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).catch(() => null);
     if (response?.ok) return response;
-    notify({ kind: "error", title, detail: "Check your connection and try again." });
+    notify({ kind: "error", title, detail: WEB ? "This browser’s storage may be full or blocked." : "Check your connection and try again." });
     return null;
   };
 
@@ -417,14 +440,25 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
-  /** Always a new project, so an import can't overwrite anything. */
+  /** A new project, so an import can't overwrite anything. The website has no room for one, so it asks. */
   const importProject = async (file: File) => {
     const title = "Unable to import the project";
     const read = file.size > MAX_FILE_BYTES ? "The file is larger than 5 MB." : importFile(await file.text());
     if (typeof read === "string") return notify({ kind: "error", title, detail: read });
+    if (WEB) return setIncoming(read);
     if (!(await saved("Unable to import yet"))) return;
     const response = await changeProjects("POST", { name: read.name, data: read.project }, title);
     if (response) onOpenProject((await response.json()).id);
+  };
+
+  const replaceProject = async ({ name, project: next }: { name: string; project: Project }) => {
+    commit(next);
+    setOpenId(null);
+    setBeforeTidy(null);
+    setFrameRequest((n) => n + 1);
+    // The project must be saved before it can be renamed, and the saver waits briefly.
+    saver.current!.push(next);
+    await renameProject(name);
   };
 
   const renameProject = async (name: string) => {
@@ -432,7 +466,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
     if (!(await saved("Unable to rename the project yet"))) return;
     if (!(await changeProjects("PATCH", { id: initial.id, name }, "Unable to rename the project"))) return;
     setProjects((all) => all.map((p) => (p.id === initial.id ? { ...p, name } : p)));
-    notify({ kind: "success", title: "Project renamed" });
+    notify({ kind: "quiet", title: "Project renamed" });
   };
 
   const deleteProject = async () => {
@@ -493,6 +527,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
       onDelete={deleteProject}
       onExport={exportProject}
       onImport={importProject}
+      onUpgrade={WEB ? () => setPaid(true) : undefined}
     />
   );
   const themeLabel = theme === "dark" ? "Use light mode" : "Use dark mode";
@@ -572,7 +607,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
         <div className="actions">
           {narrow ? (
             <Popover label="More" trigger={<Icon icon={MoreHorizontalIcon} />}>
-              <button type="button" className="button-subtle" onClick={(e) => { closePopover(e.currentTarget); setSharing(true); }}>
+              <button type="button" className="button-subtle" onClick={(e) => { closePopover(e.currentTarget); if (WEB) setPaid(true); else setSharing(true); }}>
                 <Icon icon={Share08Icon} /> Share
               </button>
               <CoffeeLink />
@@ -589,7 +624,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
           ) : (
             <>
               <CoffeeLink />
-              <button type="button" className="button-subtle" onClick={() => setSharing(true)}>
+              <button type="button" className="button-subtle" onClick={() => (WEB ? setPaid(true) : setSharing(true))}>
                 <Icon icon={Share08Icon} /> Share
               </button>
               <button type="button" className="button-subtle button-icon" aria-label="About and credits" title="About and credits" onClick={() => setAbout(true)}>
@@ -656,7 +691,7 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
                     <p><code>a[Design] --&gt; b[Build]</code> means Design blocks Build.</p>
                     <p><code>class a done</code> and <code>class b active</code> set status.</p>
                   </InfoTip>
-                  <button type="button" className="button-subtle heading-end" onClick={copy}>Copy</button>
+                  <button type="button" className="button-subtle heading-end" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
                 </>
               }
             >
@@ -769,6 +804,15 @@ export default function Workspace({ initial, version, onOpenProject }: Props) {
           projectId={initial.id}
           prepare={() => saved("Unable to share yet")}
           onClose={() => setSharing(false)}
+        />
+      )}
+      {paid && <PaidDialog onExport={exportProject} onClose={() => setPaid(false)} />}
+      {incoming && (
+        <ReplaceDialog
+          name={incoming.name}
+          onExport={exportProject}
+          onReplace={() => void replaceProject(incoming)}
+          onClose={() => setIncoming(null)}
         />
       )}
       {about && <AboutDialog version={version} onClose={() => setAbout(false)} />}

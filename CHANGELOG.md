@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
+### Added
+
+- A free website version that needs no account: one project, saved in your browser. More
+  projects, cloud saving and share links are marked as a coming paid plan. Self-hosting is
+  unchanged.
+- Search engine details and a link preview image for graphtree.app.
+
+### Changed
+
+- Fewer pop-up messages: they now appear only for errors, changes you can undo, and tasks your filters hide. Other changes are still announced to screen readers.
+- Missing input in a task is flagged beside the field, and Copy confirms on the button.
+
+### Fixed
+
+- A pop-up message no longer restarts its countdown when you open or close a task.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

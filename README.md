@@ -17,6 +17,11 @@ npm run build && npm start       # production
 npm test
 ```
 
+## Free website
+
+The website version needs no account and saves one project in your browser. Self-hosting
+has every feature with no limits.
+
 ## Self-host with Docker
 
 ```bash

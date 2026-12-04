@@ -1,10 +1,12 @@
 {
   "name": "graph-tree",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
+    "build:web": "NEXT_PUBLIC_WEB=1 next build",
+    "deploy:web": "npm run build:web && npx --yes wrangler@4.170.0 deploy",
     "start": "next start -H 127.0.0.1",
     "lint": "eslint",
     "test": "node --experimental-strip-types --test lib/*.test.ts"

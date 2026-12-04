@@ -1,0 +1,6 @@
+User-Agent: *
+Allow: /
+Disallow: /api/
+Disallow: /share
+
+Sitemap: https://graphtree.app/sitemap.xml

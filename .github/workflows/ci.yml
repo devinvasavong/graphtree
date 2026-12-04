@@ -19,6 +19,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - run: npm run build:web
       - run: npm run build
       # After the build, which writes the type files Next.js needs.
       - run: npx --no-install tsc --noEmit

@@ -1,0 +1,9 @@
+// Publishes the free website: static files only, with no Worker code, database or secrets.
+// Self-hosting doesn't use this file.
+{
+  "name": "graph-tree",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "out" },
+  "routes": [{ "pattern": "graphtree.app", "custom_domain": true }],
+  "workers_dev": false
+}

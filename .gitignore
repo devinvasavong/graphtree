@@ -47,3 +47,6 @@ next-env.d.ts
 # design sources (logo font build), kept locally
 /design/
 
+
+# wrangler
+/.wrangler/

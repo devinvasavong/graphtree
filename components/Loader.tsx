@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { projectApi } from "@/lib/project-api";
 import { isProject, type Project, type ProjectInfo } from "@/lib/project";
 import { SAMPLE, SAMPLE_DETAILS } from "@/lib/sample";
 import Workspace from "./Workspace";
@@ -25,7 +26,7 @@ async function load(): Promise<Loaded> {
   try {
     last = localStorage.getItem(LAST_KEY);
   } catch {}
-  const response = await fetch(last ? `/api/project?id=${encodeURIComponent(last)}` : "/api/project", { cache: "no-store" });
+  const response = await projectApi(last ? `/api/project?id=${encodeURIComponent(last)}` : "/api/project", { cache: "no-store" });
   if (!response.ok) throw new Error((await response.json().catch(() => null))?.error);
   const { id, name, projects, data, revision } = await response.json();
   remember(id);
@@ -74,7 +75,7 @@ export default function Loader({ version }: { version: string }) {
         }}
       />
     );
-  // Editing stays unavailable until loading works, so nothing can overwrite the database.
+  // Editing stays unavailable until loading works, so nothing can overwrite what is saved.
   return (
     <div className="loading" role={error ? "alert" : "status"}>
       {error ? (

@@ -15,9 +15,11 @@ type Props = {
   onDelete: () => Promise<void>;
   onExport: () => void;
   onImport: (file: File) => Promise<void>;
+  /** Set on the website, where a new project isn't part of the free version. */
+  onUpgrade?: () => void;
 };
 
-export function ProjectSwitcher({ current, projects, onOpen, onCreate, onRename, onDelete, onExport, onImport }: Props) {
+export function ProjectSwitcher({ current, projects, onOpen, onCreate, onRename, onDelete, onExport, onImport, onUpgrade }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const [dialog, setDialog] = useState<"new" | "rename" | "delete" | null>(null);
   const name = projects.find((p) => p.id === current)!.name;
@@ -51,7 +53,7 @@ export function ProjectSwitcher({ current, projects, onOpen, onCreate, onRename,
             </li>
           ))}
         </ul>
-        <button type="button" className="button-subtle" onClick={(e) => show("new", e.currentTarget)}>
+        <button type="button" className="button-subtle" onClick={(e) => { if (onUpgrade) { closePopover(e.currentTarget); onUpgrade(); } else show("new", e.currentTarget); }}>
           <Icon icon={Add01Icon} /> New project
         </button>
         <button type="button" className="button-subtle" onClick={(e) => show("rename", e.currentTarget)}>
@@ -63,6 +65,7 @@ export function ProjectSwitcher({ current, projects, onOpen, onCreate, onRename,
         <button type="button" className="button-subtle" onClick={(e) => { closePopover(e.currentTarget); picker.current!.click(); }}>
           <Icon icon={Upload01Icon} /> Import project
         </button>
+        {onUpgrade && <p className="popover-note">Saved only in this browser. Export to keep a copy.</p>}
         {projects.length > 1 && (
           <button type="button" className="button-subtle button-danger" onClick={(e) => show("delete", e.currentTarget)}>
             <Icon icon={Delete02Icon} /> Delete project

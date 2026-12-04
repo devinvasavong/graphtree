@@ -477,6 +477,9 @@ a.coffee { display: inline-flex; align-items: center; gap: 4px; min-height: 32px
 .inline-actions { justify-content: flex-end; margin-top: 8px; }
 .status-row { justify-content: space-between; }
 .add-row { margin-top: 8px; }
+.field-error { flex-basis: 100%; color: var(--danger); }
+.comment-form .field-error { flex-basis: auto; align-self: flex-start; }
+[aria-invalid="true"] { border-color: var(--danger); }
 .add-row input, .add-row select:last-of-type { flex: 1; min-width: 160px; }
 .progress { margin-bottom: 8px; font-size: 12px; color: var(--muted); }
 .meter { flex: 1; height: 6px; overflow: hidden; background: var(--neutral-bg); border-radius: 999px; }

@@ -50,6 +50,7 @@ export function TaskDialog(props: Props) {
   const close = useRef<HTMLButtonElement>(null);
   const pressedBackdrop = useRef(false);
   const [tab, setTab] = useState<"comments" | "history">("comments");
+  const [invalid, setInvalid] = useState<{ task: string; field: "link" | "comment" } | null>(null);
 
   useEffect(() => {
     if (!dialog.current!.open) dialog.current!.showModal();
@@ -66,6 +67,12 @@ export function TaskDialog(props: Props) {
   const blockedBy = graph.links.filter((l) => l.target === id).map((l) => l.source);
   const blocks = graph.links.filter((l) => l.source === id).map((l) => l.target);
   const others = graph.tasks.filter((t) => t.id !== id && !blockedBy.includes(t.id) && !blocks.includes(t.id));
+
+  const isInvalid = (name: "link" | "comment") => invalid?.task === id && invalid.field === name;
+  const invalidProps = (name: "link" | "comment") =>
+    isInvalid(name) ? { "aria-invalid": true, "aria-describedby": `${name}-error` } : {};
+  const fieldError = (name: "link" | "comment", message: string) =>
+    isInvalid(name) && <p id={`${name}-error`} className="field-error">{message}</p>;
 
   const field = (name: "assignee" | "reporter" | "labels" | "points" | "start" | "due", label: string, extra: React.InputHTMLAttributes<HTMLInputElement>) => (
     <label>
@@ -121,7 +128,7 @@ export function TaskDialog(props: Props) {
               onSave={(description) => {
                 if (description === (details.description ?? "")) return;
                 set({ description });
-                notify({ kind: "success", title: "Description saved" });
+                notify({ kind: "quiet", title: "Description saved" });
               }}
             />
 
@@ -172,7 +179,10 @@ export function TaskDialog(props: Props) {
                   event.preventDefault();
                   const data = new FormData(event.currentTarget);
                   const other = data.get("other")!.toString();
-                  if (!other) return notify({ kind: "error", title: "Choose a task to link" });
+                  if (!other) {
+                    setInvalid({ task: id, field: "link" });
+                    return event.currentTarget.querySelector<HTMLSelectElement>('[name="other"]')!.focus();
+                  }
                   if (data.get("way") === "blocks") props.onLink(id, other);
                   else props.onLink(other, id);
                   event.currentTarget.reset();
@@ -182,13 +192,14 @@ export function TaskDialog(props: Props) {
                   <option value="blocked">Is blocked by</option>
                   <option value="blocks">Blocks</option>
                 </select>
-                <select name="other" aria-label="Task to link" defaultValue="">
+                <select name="other" aria-label="Task to link" defaultValue="" {...invalidProps("link")} onChange={() => setInvalid(null)}>
                   <option value="">Choose a task</option>
                   {others.map((t) => (
                     <option key={t.id} value={t.id}>{t.label}</option>
                   ))}
                 </select>
                 <button type="submit">Link</button>
+                {fieldError("link", "Choose a task to link")}
               </form>
             </section>
 
@@ -208,13 +219,16 @@ export function TaskDialog(props: Props) {
                     onSubmit={(e) => {
                       e.preventDefault();
                       const text = details.commentDraft?.trim();
-                      if (!text) return notify({ kind: "error", title: "Write a comment first" });
+                      if (!text) {
+                        setInvalid({ task: id, field: "comment" });
+                        return e.currentTarget.querySelector("textarea")!.focus();
+                      }
                       onUpdate(id, (c) => ({
                         ...c,
                         commentDraft: "",
                         comments: [{ id: newId(), text, at: new Date().toISOString() }, ...(c.comments ?? [])],
                       }));
-                      notify({ kind: "success", title: "Comment added" });
+                      notify({ kind: "quiet", title: "Comment added" });
                     }}
                   >
                     <textarea
@@ -222,8 +236,13 @@ export function TaskDialog(props: Props) {
                       placeholder="Add a comment…"
                       rows={2}
                       value={details.commentDraft ?? ""}
-                      onChange={(e) => set({ commentDraft: e.target.value })}
+                      {...invalidProps("comment")}
+                      onChange={(e) => {
+                        setInvalid(null);
+                        set({ commentDraft: e.target.value });
+                      }}
                     />
+                    {fieldError("comment", "Write a comment first")}
                     <button type="submit">Add comment</button>
                   </form>
                   <ul className="entries">
@@ -437,6 +456,7 @@ function Subtasks({ items, onChange, notify }: {
   notify: Notify;
 }) {
   const [text, setText] = useState("");
+  const [empty, setEmpty] = useState(false);
   const done = items.filter((s) => s.done).length;
 
   return (
@@ -483,13 +503,27 @@ function Subtasks({ items, onChange, notify }: {
         className="add-row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!text.trim()) return notify({ kind: "error", title: "Name the subtask first" });
+          if (!text.trim()) {
+            setEmpty(true);
+            return e.currentTarget.querySelector("input")!.focus();
+          }
           onChange((all) => [...all, { id: newId(), text: text.trim(), done: false }]);
           setText("");
         }}
       >
-        <input aria-label="New subtask" placeholder="What needs to be done?" value={text} onChange={(e) => setText(e.target.value)} />
+        <input
+          aria-label="New subtask"
+          aria-invalid={empty || undefined}
+          aria-describedby={empty ? "subtask-error" : undefined}
+          placeholder="What needs to be done?"
+          value={text}
+          onChange={(e) => {
+            setEmpty(false);
+            setText(e.target.value);
+          }}
+        />
         <button type="submit">Add subtask</button>
+        {empty && <p id="subtask-error" className="field-error">Name the subtask first</p>}
       </form>
     </section>
   );

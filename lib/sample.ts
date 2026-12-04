@@ -1,5 +1,6 @@
 /** The first board a new person sees: a short tutorial made of real tasks. */
 import type { Details } from "./details.ts";
+import { WEB } from "./mode.ts";
 
 export const SAMPLE = `flowchart LR
     subgraph basics["Start here"]
@@ -38,7 +39,8 @@ export const SAMPLE_DETAILS: Record<string, Details> = {
       "Board shows tasks by status, List shows them in a table, Backlog plans sprints and Timeline shows dates. The tabs are at the top.",
   },
   yours: {
-    description:
-      "Open the project name at the top and choose New project to start your own. You can delete this tutorial afterwards, or keep it for reference.",
+    description: WEB
+      ? "Clear the Mermaid text in the side panel and write your own tasks, then rename the project from its name at the top. It is saved only in this browser, so use Export project to keep a copy."
+      : "Open the project name at the top and choose New project to start your own. You can delete this tutorial afterwards, or keep it for reference.",
   },
 };

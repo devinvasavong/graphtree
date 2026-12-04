@@ -7,10 +7,13 @@ import { Icon } from "./Icon";
 
 export type Toast = {
   id: string;
-  kind: "success" | "error";
+  /** "quiet" is only read out by screen readers, for changes that are already visible. */
+  kind: "success" | "error" | "quiet";
   title: string;
   detail?: string;
   action?: { label: string; run: () => void };
+  /** A new toast replaces one of the same group, so repeating an action doesn't stack them. */
+  group?: string;
   leaving?: boolean;
 };
 export type Notify = (toast: Omit<Toast, "id" | "leaving">) => void;
@@ -19,16 +22,27 @@ const LIFETIME = 5000;
 /** Longer when there is more to do than read: an Undo to press, or an error to take in. */
 const LONG_LIFETIME = 10000;
 const EXIT = 160;
+/** Time left per toast. Kept outside the component, which remounts when the toasts move into or out of a dialog. */
+const remaining = new Map<string, number>();
 
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const dismiss = useCallback((id: string) => {
     setToasts((all) => all.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
-    setTimeout(() => setToasts((all) => all.filter((t) => t.id !== id)), EXIT);
+    setTimeout(() => {
+      remaining.delete(id);
+      setToasts((all) => all.filter((t) => t.id !== id));
+    }, EXIT);
   }, []);
   const notify = useCallback<Notify>((toast) => {
-    // Keep the stack short, and don't repeat a message that is already showing.
-    setToasts((all) => [...all.filter((t) => t.title !== toast.title).slice(-2), { ...toast, id: newId() }]);
+    const next = { ...toast, id: newId() };
+    setToasts((all) => {
+      // Only the latest quiet message matters, and it never pushes a visible one out.
+      if (next.kind === "quiet") return [...all.filter((t) => t.kind !== "quiet"), next];
+      // Keep the stack short, and don't repeat a message that is already showing.
+      const kept = all.filter((t) => t.kind !== "quiet" && t.title !== next.title && !(next.group && t.group === next.group));
+      return [...kept.slice(-2), next];
+    });
   }, []);
   return { toasts, notify, dismiss };
 }
@@ -59,14 +73,22 @@ export function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
     tops.current = next;
   }, [toasts]);
 
+  const quiet = toasts.find((t) => t.kind === "quiet");
+
   return (
     <div className="toaster" role="region" aria-label="Notifications">
       <div role="status">
       <ul ref={list}>
-        {toasts.map((toast) => (
+        {toasts.filter((t) => t.kind !== "quiet").map((toast) => (
           <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
         ))}
       </ul>
+      {/* Keyed, so the same message twice is announced twice. */}
+      {quiet && (
+        <p key={quiet.id} className="sr-only">
+          {quiet.title}. {quiet.detail}
+        </p>
+      )}
       </div>
     </div>
   );
@@ -75,18 +97,20 @@ export function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => void }) {
   const [held, setHeld] = useState(false);
   const lifetime = toast.action || toast.kind === "error" ? LONG_LIFETIME : LIFETIME;
-  const left = useRef(lifetime);
+  // How far the time-left bar had run when this copy of the toast appeared.
+  const [elapsed] = useState(() => lifetime - (remaining.get(toast.id) ?? lifetime));
   const timed = toast.kind === "success" || !toast.action;
 
   useEffect(() => {
     if (!timed || held) return;
     const started = Date.now();
-    const timer = setTimeout(() => onDismiss(toast.id), left.current);
+    const left = remaining.get(toast.id) ?? lifetime;
+    const timer = setTimeout(() => onDismiss(toast.id), left);
     return () => {
       clearTimeout(timer);
-      left.current -= Date.now() - started;
+      remaining.set(toast.id, left - (Date.now() - started));
     };
-  }, [timed, held, toast.id, onDismiss]);
+  }, [timed, held, lifetime, toast.id, onDismiss]);
 
   return (
     <li
@@ -119,7 +143,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
       <button type="button" className="button-subtle button-icon" aria-label="Dismiss notification" onClick={() => onDismiss(toast.id)}>
         <Icon icon={Cancel01Icon} />
       </button>
-      {timed && <span className="toast-timer" aria-hidden="true" style={{ animationDuration: `${lifetime}ms` }} />}
+      {timed && <span className="toast-timer" aria-hidden="true" style={{ animationDuration: `${lifetime}ms`, animationDelay: `-${elapsed}ms` }} />}
     </li>
   );
 }
